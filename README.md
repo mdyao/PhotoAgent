@@ -42,7 +42,6 @@ See sections 2.1–2.7 for the material requested in [GitHub Issue #5](https://g
 - [x] **Public UGC Reward Model weights** (`Qwen2.5-VL-7B` trained with GRPO: [`Mingde/PhotoAgent-UGC-Reward-7B`](https://huggingface.co/Mingde/PhotoAgent-UGC-Reward-7B))
 - [x] **Prompt & memory catalog** ([`docs/PROMPT_CATALOG.md`](docs/PROMPT_CATALOG.md), Appendix H)
 - [x] **Directory-based benchmark runners** ([`benchmarks/`](benchmarks/): EditBench, EmuEdit, GEdit-Bench, MagicBrush)
-- [ ] **GRPO reward training scripts & `UGC-Edit` dataset metadata** (being cleaned up for a follow-up release)
 
 ## Contents
 
