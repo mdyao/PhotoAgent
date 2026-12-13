@@ -408,6 +408,64 @@ class VLMInstructionGenerator:
             },
         }], "oom_or_error")
 
+    @staticmethod
+    def _images_identical(a: Any, b: Any) -> bool:
+        if a is b:
+            return True
+        if not (isinstance(a, Image.Image) and isinstance(b, Image.Image)):
+            return False
+        if a.size != b.size or a.mode != b.mode:
+            return False
+        try:
+            # Quick pixel sample before full byte comparison
+            w, h = a.size
+            if w > 0 and h > 0:
+                pts = ((0, 0), (w // 2, h // 2), (w - 1, h - 1))
+                for pt in pts:
+                    if a.getpixel(pt) != b.getpixel(pt):
+                        return False
+            return a.tobytes() == b.tobytes()
+        except Exception:
+            return False
+
+    @classmethod
+    def _select_visual_reflection_images(
+        cls,
+        history: List[Dict[str, Any]],
+        current_image: Image.Image,
+        max_visual_images: Optional[int] = None,
+    ) -> List[Image.Image]:
+        """Select deduplicated prior-round images + current_image, honoring max_visual_images."""
+        limit = 3 if max_visual_images is None else max(0, int(max_visual_images))
+        if limit == 0 or not history:
+            return [current_image]
+
+        hist_images: List[Image.Image] = []
+        for h in history[-limit:]:
+            if not isinstance(h, dict):
+                continue
+            img_after = h.get("image_after")
+            img_before = h.get("image_before")
+            chosen: Optional[Image.Image] = None
+            if isinstance(img_after, Image.Image):
+                if cls._images_identical(img_after, current_image):
+                    if isinstance(img_before, Image.Image) and not cls._images_identical(
+                        img_before, current_image
+                    ):
+                        chosen = img_before
+                else:
+                    chosen = img_after
+            elif isinstance(img_before, Image.Image) and not cls._images_identical(
+                img_before, current_image
+            ):
+                chosen = img_before
+
+            if chosen is not None:
+                if not hist_images or not cls._images_identical(hist_images[-1], chosen):
+                    hist_images.append(chosen)
+
+        return hist_images[-limit:] + [current_image]
+
     def plan_atomic_steps(self,
                           image: Image.Image,
                           history: Optional[List[Dict[str, Any]]] = None,
@@ -419,7 +477,11 @@ class VLMInstructionGenerator:
                           executable_tools: Optional[List[str]] = None,
                           perceiver_hint: Optional[str] = None,
                           extra_context: Optional[str] = None,
-                          gear: Optional[str] = None) -> List[Dict[str, Any]]:
+                          gear: Optional[str] = None,
+                          current_score: Optional[float] = None,
+                          scene_type: Optional[str] = None,
+                          max_visual_images: Optional[int] = None,
+                          user_preference_guidance: Optional[str] = None) -> List[Dict[str, Any]]:
         """
         生成原子编辑步骤（感知器功能）
         - 输入：图像 + 历史记录 + 用户需求 + 策略库
@@ -430,16 +492,25 @@ class VLMInstructionGenerator:
                            例如：'目标风格：富士PROVIA正片。请以色彩还原准确...'
             extra_context: Reflexion / EditPlanner 等注入的额外说明（追加在 full_prompt 前部）
             gear: 美化档位（light/standard/vivid/bold）；进取/大胆影响拆步顺序
+            current_score: 当前图像真实综合质量分（用于质量分层策略检索）
+            scene_type: 当前图像场景类型（用于类别策略指导）
+            max_visual_images: Visual Reflection 最多附带的历史图像张数（0 表示禁用）
+            user_preference_guidance: 个人审美偏好记忆摘要
         """
         history = history or []
         session_gear = str(gear or "").strip().lower()
         self._last_plan_difficulty = None
 
+        real_score = 0.5
+        if isinstance(current_score, (int, float)) and not isinstance(current_score, bool):
+            real_score = float(current_score)
+        real_scene = str(scene_type or "").strip() or "general"
+
         perception_result = {
-            'overall_score': 0.5,
-            'technical_score': 0.5,
-            'aesthetic_score': 0.5,
-            'scene_type': 'general',
+            'overall_score': real_score,
+            'technical_score': real_score,
+            'aesthetic_score': real_score,
+            'scene_type': real_scene,
             'main_subject': 'unknown',
         }
 
@@ -480,6 +551,7 @@ class VLMInstructionGenerator:
                 strategy_library=strategy_library,
                 archetype_guidance=archetype_guidance,
                 gear=session_gear,
+                user_preference_guidance=user_preference_guidance,
             )
             logger.info(
                 "[plan_atomic_steps] planning_mode=fast：使用紧凑 JSON 规划提示"
@@ -497,6 +569,7 @@ class VLMInstructionGenerator:
                 editor_memory_summary=editor_memory_summary,
                 archetype_guidance=archetype_guidance,
                 executable_tools=executable_tools,
+                user_preference_guidance=user_preference_guidance,
             )
             if extra_context and str(extra_context).strip():
                 full_prompt = (
@@ -510,14 +583,12 @@ class VLMInstructionGenerator:
 
         full_prompt = self._with_planning_no_think(full_prompt, for_atomic_json=True)
 
-        # 方案C: Visual Reflection — collect history images for multi-image input
-        visual_images: List[Image.Image] = []
-        if history:
-            for h in history[-3:]:
-                img_after = h.get('image_after')
-                if isinstance(img_after, Image.Image):
-                    visual_images.append(img_after)
-        visual_images.append(image)
+        # 方案C: Visual Reflection — deduplicated history images respecting max_visual_images
+        visual_images = self._select_visual_reflection_images(
+            history,
+            image,
+            max_visual_images=max_visual_images,
+        )
 
         try:
             if len(visual_images) > 1 and self.backend in (
@@ -1031,7 +1102,8 @@ Allowed actions:
                            episodic_guidance: Optional[str] = None,
                            editor_memory_summary: Optional[str] = None,
                            archetype_guidance: Optional[str] = None,
-                           executable_tools: Optional[List[str]] = None) -> str:
+                           executable_tools: Optional[List[str]] = None,
+                           user_preference_guidance: Optional[str] = None) -> str:
         """
         构造用于生成 JSON steps 的完整 prompt：
         - 包含图像分析、场景特定指导
@@ -1258,31 +1330,42 @@ Historical Editing Information:
         else:
             history_section = "## Previous Editing History\n\nNo previous attempts.\n"
 
-        # 策略库指导部分（always inject when available, not gated by history）
+        # 策略库指导部分（capped at top-3 op_types to avoid prompt bloat）
         strategy_guidance_section = ""
         if strategy_library:
             current_tier = _quality_tier(context.get('overall_score', 0.5))
             guidance_parts: List[str] = []
+            seen_ops = set()
             if history:
+                ordered_ops = []
                 for h in history:
                     instr = h.get('instruction', '')
                     op_type = self._extract_operation_type(instr)
-                    guidance = get_strategy_guidance(
-                        strategy_library, op_type, current_quality_tier=current_tier
-                    )
-                    if guidance and guidance not in guidance_parts:
-                        guidance_parts.append(
-                            f"### {op_type.upper()} Strategy Guidance\n{guidance}"
-                        )
+                    if op_type and op_type not in seen_ops:
+                        seen_ops.add(op_type)
+                        ordered_ops.append(op_type)
             else:
-                for op_type in strategy_library:
-                    guidance = get_strategy_guidance(
-                        strategy_library, op_type, current_quality_tier=current_tier
+                ordered_ops = [
+                    k
+                    for k, _v in sorted(
+                        strategy_library.items(),
+                        key=lambda kv: (
+                            int((kv[1] or {}).get("success_count", 0))
+                            + int((kv[1] or {}).get("fail_count", 0))
+                        ),
+                        reverse=True,
                     )
-                    if guidance:
-                        guidance_parts.append(
-                            f"### {op_type.upper()} Strategy Guidance\n{guidance}"
-                        )
+                ]
+            for op_type in ordered_ops:
+                guidance = get_strategy_guidance(
+                    strategy_library, op_type, current_quality_tier=current_tier
+                )
+                if guidance:
+                    guidance_parts.append(
+                        f"### {op_type.upper()} Strategy Guidance\n{guidance}"
+                    )
+                    if len(guidance_parts) >= 3:
+                        break
             if guidance_parts:
                 strategy_guidance_section = f"""
 ## Strategy Library Guidance (Task-level Memory)
@@ -1293,6 +1376,11 @@ Based on historical performance across multiple images, here are strategy recomm
 
 Note: These are cross-image learnings. Always adapt to the current image.
 """
+
+        # 个人审美偏好记忆（UserPreferenceMemory）
+        user_pref_section = ""
+        if user_preference_guidance and str(user_preference_guidance).strip():
+            user_pref_section = f"\n{str(user_preference_guidance).strip()}\n"
 
         # 跨图片经验记忆部分（方案A: Episodic Memory）
         episodic_memory_section = ""
@@ -1546,6 +1634,8 @@ Remember: Your response must be valid JSON that can be parsed directly. No markd
             + archetype_memory_section
             + "\n\n"
             + editor_memory_section
+            + "\n\n"
+            + user_pref_section
             + "\n\n"
             + executable_tools_section
             + "\n\n"
@@ -1910,6 +2000,7 @@ Remember: Your response must be valid JSON that can be parsed directly. No markd
         strategy_library: Optional[Dict[str, Any]] = None,
         archetype_guidance: Optional[str] = None,
         gear: Optional[str] = None,
+        user_preference_guidance: Optional[str] = None,
     ) -> str:
         """Thinking / JSON 规划专用短提示（内容编辑 + 光影调整并重）。"""
         goal = (user_prompt or "").strip()
@@ -2078,22 +2169,30 @@ Remember: Your response must be valid JSON that can be parsed directly. No markd
             if failed:
                 lines.append(f"Failed recently (avoid similar): {'; '.join(failed[:2])}")
         if strategy_library:
-            top = sorted(
-                strategy_library.items(),
-                key=lambda kv: float((kv[1] or {}).get("success_rate", 0) or 0),
-                reverse=True,
-            )[:2]
+            qualified = []
+            for k, v in strategy_library.items():
+                if not isinstance(v, dict):
+                    continue
+                succ = int(v.get("success_count", 0) or 0)
+                fail = int(v.get("fail_count", 0) or 0)
+                total = succ + fail
+                if total >= 2:
+                    smoothed = (succ + 1.0) / (total + 2.0)
+                    qualified.append((k, smoothed))
+            top = sorted(qualified, key=lambda kv: kv[1], reverse=True)[:2]
             if top:
-                hints = [
-                    f"{k}({(v or {}).get('success_rate', 0):.0%})"
-                    for k, v in top
-                ]
+                hints = [f"{k}({rate:.0%})" for k, rate in top]
                 lines.append(f"Strategy hints: {', '.join(hints)}")
         if archetype_guidance and str(archetype_guidance).strip():
             hint = str(archetype_guidance).strip().replace("\n", " ")
             if len(hint) > 320:
                 hint = hint[:317].rstrip() + "..."
             lines.append(f"Archetype hint: {hint}")
+        if user_preference_guidance and str(user_preference_guidance).strip():
+            pref = " ".join(str(user_preference_guidance).strip().split())
+            if len(pref) > 360:
+                pref = pref[:357].rstrip() + "..."
+            lines.append(f"User taste preferences: {pref}")
         return "\n".join(lines)
 
     @staticmethod

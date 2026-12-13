@@ -4708,3 +4708,128 @@ button {
   gap: 5px;
   align-items: center;
 }
+
+/* Personal Aesthetic Preference Memory Modal */
+.prefs-dialog {
+  width: min(640px, 94vw);
+  max-height: 84vh;
+  display: flex;
+  flex-direction: column;
+}
+.prefs-body {
+  padding: 14px 18px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.prefs-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.prefs-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.prefs-sec-head h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.prefs-count-pill {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+}
+.prefs-learned-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.prefs-scene-card {
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.prefs-scene-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.prefs-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.prefs-tag {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+}
+.prefs-tag.pos {
+  background: rgba(56, 189, 134, 0.12);
+  border-color: rgba(56, 189, 134, 0.35);
+}
+.prefs-tag.neg {
+  background: rgba(239, 68, 68, 0.10);
+  border-color: rgba(239, 68, 68, 0.35);
+}
+.prefs-note-form {
+  display: grid;
+  grid-template-columns: 110px 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+.prefs-notes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.prefs-rule-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  font-size: 12px;
+}
+.prefs-rule-scene {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.prefs-rule-text {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+.prefs-empty {
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px dashed var(--border);
+}
+.prefs-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 18px 14px;
+  border-top: 1px solid var(--border);
+}

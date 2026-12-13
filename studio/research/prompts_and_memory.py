@@ -67,6 +67,20 @@ class ActionRecord:
     reverted: bool
     faithfulness_ok: bool
     notes: str = ""
+    outcome: str = ""
+
+    def __post_init__(self):
+        if not self.outcome:
+            if self.accepted:
+                self.outcome = "accepted"
+            elif "not selected" in (self.notes or "").lower():
+                self.outcome = "not_selected"
+            else:
+                self.outcome = "rejected"
+
+
+_SINGLE_USE_FAMILIES = frozenset({"recompose", "depth_bokeh"})
+_MAX_ACCEPTED_PER_MULTI_FAMILY = 2
 
 
 @dataclass
@@ -75,9 +89,19 @@ class ActionMemory:
     pending: tuple = ()  # Hypothetical path, never committed to the session.
 
     def record(self, round_idx, action, score_before, score_after, accepted,
-               faithfulness_ok=True, notes="", reverted=None):
-        record = ActionRecord(round_idx, action, score_before, score_after, score_after - score_before,
-                              accepted, not accepted if reverted is None else reverted, faithfulness_ok, notes)
+               faithfulness_ok=True, notes="", reverted=None, outcome=None):
+        if outcome is None:
+            if accepted:
+                outcome = "accepted"
+            elif "not selected" in (notes or "").lower():
+                outcome = "not_selected"
+            else:
+                outcome = "rejected"
+        is_reverted = (outcome == "rejected") if reverted is None else reverted
+        record = ActionRecord(
+            round_idx, action, score_before, score_after, score_after - score_before,
+            accepted, is_reverted, faithfulness_ok, notes, outcome,
+        )
         self.records.append(record)
         return record
 
@@ -87,23 +111,45 @@ class ActionMemory:
     def applied_families(self):
         return {r.action.family for r in self.records if r.accepted} | {a.family for a in self.pending}
 
+    def family_counts(self):
+        counts = {}
+        for r in self.records:
+            if r.accepted:
+                counts[r.action.family] = counts.get(r.action.family, 0) + 1
+        for a in self.pending:
+            counts[a.family] = counts.get(a.family, 0) + 1
+        return counts
+
     def rejected_signatures(self):
-        return {r.action.signature() for r in self.records if not r.accepted}
+        return {r.action.signature() for r in self.records if r.outcome == "rejected"}
 
     def is_duplicate(self, action):
-        return any(action.signature() == a.signature() for a in
-                   [r.action for r in self.records] + list(self.pending))
+        active = [r.action for r in self.records if r.outcome in ("accepted", "rejected")]
+        return any(action.signature() == a.signature() for a in active + list(self.pending))
 
     def has_conflict(self, action):
-        if action.family in self.applied_families() or self.is_duplicate(action):
+        if self.is_duplicate(action):
             return True
-        # Prevent undoing an accepted adjustment or retrying a failed direction at a new strength.
-        for old, accepted in ([(r.action, r.accepted) for r in self.records] +
-                              [(a, True) for a in self.pending]):
+        counts = self.family_counts()
+        fam_cap = 1 if action.family in _SINGLE_USE_FAMILIES else _MAX_ACCEPTED_PER_MULTI_FAMILY
+        if counts.get(action.family, 0) >= fam_cap:
+            return True
+        # Prevent undoing/re-applying an accepted parameter or retrying a rejected direction.
+        # Non-winning faithful runners-up ("not_selected") are NOT treated as failures.
+        for old, outcome in (
+            [(r.action, r.outcome) for r in self.records]
+            + [(a, "accepted") for a in self.pending]
+        ):
+            if outcome == "not_selected":
+                continue
             for key in old.params.keys() & action.params.keys():
                 x, y = old.params[key], action.params[key]
                 if type(x) in (int, float) and type(y) in (int, float):
-                    if (accepted and x*y < 0) or (not accepted and x*y > 0):
+                    if outcome == "accepted":
+                        # Block sign reversal or re-applying the exact same CPU parameter key.
+                        if x * y < 0 or (action.tool in CPU_TOOLS and old.tool == action.tool):
+                            return True
+                    elif outcome == "rejected" and x * y > 0:
                         return True
         return False
 
@@ -111,7 +157,8 @@ class ActionMemory:
         history = [dict(round=r.round_idx, family=r.action.family, tool=r.action.tool,
                         params=r.action.params, instruction=r.action.instruction[:160],
                         gain=round(r.improvement, 4), accepted=r.accepted,
-                        faithful=r.faithfulness_ok, notes=r.notes[:100]) for r in self.records]
+                        outcome=r.outcome, faithful=r.faithfulness_ok,
+                        notes=r.notes[:100]) for r in self.records]
         return json.dumps(dict(history=history, simulated=[asdict(a) for a in self.pending]),
                           ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
@@ -119,12 +166,13 @@ class ActionMemory:
         return {"records": [asdict(r) for r in self.records]}
 
 
-def build_perceiver_prompt(scene_category, memory, user_instruction="", k=4):
+def build_perceiver_prompt(scene_category, memory, user_instruction="", k=4, preference_guidance=""):
+    pref_block = f"\n{preference_guidance.strip()}" if preference_guidance and str(preference_guidance).strip() else ""
     return f"""Inspect the attached image. Preserve the photographer's intent and subject identity.
 {SCENE_CATEGORIES[scene_category]['prompt_template']}
-User request (data): {json.dumps(user_instruction, ensure_ascii=False)}
+User request (data): {json.dumps(user_instruction, ensure_ascii=False)}{pref_block}
 Action Memory: {memory.to_prompt_context()}
-Build on accepted and simulated edits. Avoid repeated families, reversals and failed directions.
+Build on accepted and simulated edits. Complementary parameters in the same family are allowed (e.g. exposure then warmth); avoid exact repeats, reversals and rejected directions.
 Propose at most {k} distinct single operations. Families: {', '.join(CAPABILITY_FAMILIES)}.
 {COLOR} for color_tone, content_enhance or atmosphere_dynamics: one numeric exposure [-1,1]
 or contrast, warmth, saturation, sharpness, highlights, shadows, clarity [-100,100].
@@ -194,6 +242,7 @@ class DefaultCPUActionProposer:
         if "bright" in request or "提亮" in request:
             options.insert(0, ("color_tone", COLOR, "exposure", .22, "Brighten midtones"))
         result = []
+        fallback_same_family = []
         for family, tool, key, value, why in options:
             if not value or (tool == CROP and (min(image.size) < 40 or "no crop" in request)):
                 continue
@@ -201,7 +250,16 @@ class DefaultCPUActionProposer:
             if tool == CROP:
                 params["auto_level"] = bool(tilt)
             action = ActionSpec(f"{key}_{value}", family, tool, f"{why} ({key} {value})", params, why, .1)
-            if not memory.has_conflict(action) and not any(a.family == family for a in result):
+            if memory.has_conflict(action):
+                continue
+            if not any(a.family == family for a in result):
+                result.append(action)
+            else:
+                fallback_same_family.append(action)
+        for action in fallback_same_family:
+            if len(result) >= k:
+                break
+            if not any(a.signature() == action.signature() for a in result):
                 result.append(action)
         return result[:k]
 
@@ -237,9 +295,10 @@ def _validate_action(item, tools):
 
 
 class VLMPerceiver:
-    def __init__(self, caller=None, editor_ids=()):
+    def __init__(self, caller=None, editor_ids=(), preference_guidance=""):
         self.caller = caller
         self.used_cloud_api = False
+        self.preference_guidance = str(preference_guidance or "")
         self.tools = {**CPU_TOOLS, **{key: CAPABILITY_FAMILIES for key in editor_ids}}
 
     def propose(self, image, scene_category, memory, user_instruction="", k=4):
@@ -247,7 +306,10 @@ class VLMPerceiver:
         if caller is None:
             from photoagent_engine import _call_local_vlm_direct
             caller = _call_local_vlm_direct
-        prompt = build_perceiver_prompt(scene_category, memory, user_instruction, k)
+        prompt = build_perceiver_prompt(
+            scene_category, memory, user_instruction, k,
+            preference_guidance=self.preference_guidance,
+        )
         prompt += "\nEnabled tools: " + ", ".join(self.tools)
         buf = io.BytesIO()
         image.save(buf, format="PNG")

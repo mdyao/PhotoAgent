@@ -30,6 +30,30 @@ _NEUTRAL_RATE = 0.5   # 样本不足时返回的中性成功率
 _MIN_SAMPLES = 3      # 置信所需最少样本数
 _DECAY_FACTOR = 0.95  # 每次更新时旧记录的衰减系数（0.95 = 近期数据权重更高）
 
+# Canonicalize op_type aliases so planner/inference writes and router queries always hit.
+_OP_TYPE_ALIASES: Dict[str, str] = {
+    "composition": "layout_adjust",
+    "framing": "layout_adjust",
+    "recompose": "layout_adjust",
+    "crop": "layout_adjust",
+    "color": "color_grade",
+    "color_adjustment": "color_grade",
+    "tone": "color_grade",
+    "exposure": "illumination_change",
+    "lighting": "illumination_change",
+    "relight": "illumination_change",
+    "brightness": "illumination_change",
+    "remove": "object_remove",
+    "cleanup": "object_remove",
+    "clutter_removal": "object_remove",
+    "background": "background_change",
+}
+
+
+def canonical_op_type(op_type: Optional[str]) -> str:
+    raw = (op_type or "").lower().strip()
+    return _OP_TYPE_ALIASES.get(raw, raw)
+
 
 class ModelPerformanceMemory:
     """
@@ -55,26 +79,56 @@ class ModelPerformanceMemory:
         """记录一次编辑结果。"""
         if not model or not op_type:
             return
-        op_type = op_type.lower().strip()
+        op_type = canonical_op_type(op_type)
         image_category = (image_category or "general").lower().strip()
 
         with self._lock:
             m = self._data.setdefault(model, {})
             o = m.setdefault(op_type, {})
             stats = o.setdefault(image_category, {
-                "attempts": 0,
-                "successes": 0,
+                "attempts": 0.0,
+                "raw_attempts": 0,
+                "successes": 0.0,
                 "total_score_delta": 0.0,
                 "last_updated": "",
             })
 
-            # 指数衰减旧记录（保持近期行为更有影响力）
-            stats["attempts"] = stats["attempts"] * _DECAY_FACTOR + 1
-            stats["successes"] = stats["successes"] * _DECAY_FACTOR + (1 if success else 0)
-            stats["total_score_delta"] = stats["total_score_delta"] * _DECAY_FACTOR + score_delta
+            # 指数衰减旧记录，同时保留整数 raw_attempts 避免 3 次采样被衰减卡在 2.85
+            prev_att = float(stats.get("attempts", 0.0))
+            stats["attempts"] = prev_att * _DECAY_FACTOR + 1.0
+            stats["raw_attempts"] = int(stats.get("raw_attempts", int(round(prev_att)))) + 1
+            succ_inc = 1.0 if success else 0.0
+            stats["successes"] = float(stats.get("successes", 0.0)) * _DECAY_FACTOR + succ_inc
+            stats["total_score_delta"] = (
+                float(stats.get("total_score_delta", 0.0)) * _DECAY_FACTOR + float(score_delta)
+            )
             stats["last_updated"] = datetime.now(timezone.utc).isoformat()
 
             self._dirty = True
+
+    def record_rollback(self, model: str, op_type: str, image_category: str,
+                        prior_score_delta: float = 0.0) -> None:
+        """撤销一条因最终复审回滚而不再成立的成功记录。"""
+        if not model or not op_type:
+            return
+        op_type = canonical_op_type(op_type)
+        image_category = (image_category or "general").lower().strip()
+        with self._lock:
+            stats = self._data.get(model, {}).get(op_type, {}).get(image_category)
+            if not isinstance(stats, dict):
+                return
+            stats["successes"] = max(0.0, float(stats.get("successes", 0.0)) - 1.0)
+            stats["total_score_delta"] = (
+                float(stats.get("total_score_delta", 0.0)) - float(prior_score_delta)
+            )
+            stats["last_updated"] = datetime.now(timezone.utc).isoformat()
+            self._dirty = True
+
+    def clear_in_memory(self) -> None:
+        """清空内存中的统计（用于 memory.preset=off 的无记忆独立实验）。"""
+        with self._lock:
+            self._data.clear()
+            self._dirty = False
 
     def save(self) -> None:
         if not self.save_path or not self._dirty:
@@ -92,6 +146,32 @@ class ModelPerformanceMemory:
 
     # ── 查询 ──────────────────────────────────────────────────────────────────
 
+    def _lookup_stats_unlocked(
+        self, model: str, op_type: str, image_category: str
+    ) -> Optional[Dict[str, Any]]:
+        raw_op = (op_type or "").lower().strip()
+        canon_op = canonical_op_type(raw_op)
+        cat = (image_category or "general").lower().strip()
+        m = self._data.get(model, {})
+        for op_key in (canon_op, raw_op) if canon_op != raw_op else (canon_op,):
+            o = m.get(op_key)
+            if not isinstance(o, dict):
+                continue
+            stats = o.get(cat) or o.get("general")
+            if isinstance(stats, dict):
+                return stats
+        return None
+
+    @staticmethod
+    def _has_enough_samples(stats: Optional[Dict[str, Any]], min_samples: int) -> bool:
+        if not isinstance(stats, dict):
+            return False
+        if "raw_attempts" in stats:
+            return int(stats["raw_attempts"]) >= min_samples
+        # Legacy JSON fallback: 3 decayed samples = 1 + 0.95 + 0.9025 = 2.8525
+        decayed_threshold = sum(_DECAY_FACTOR ** i for i in range(max(0, min_samples))) - 1e-6
+        return float(stats.get("attempts", 0.0)) >= decayed_threshold
+
     def get_success_rate(self, model: str, op_type: str,
                          image_category: str = "general",
                          min_samples: int = _MIN_SAMPLES) -> float:
@@ -99,43 +179,25 @@ class ModelPerformanceMemory:
         返回该 (model, op_type, image_category) 组合的历史成功率 [0, 1]。
         样本不足时返回 _NEUTRAL_RATE（0.5）。
         """
-        op_type = (op_type or "").lower().strip()
-        image_category = (image_category or "general").lower().strip()
-
         with self._lock:
-            stats = (self._data
-                     .get(model, {})
-                     .get(op_type, {})
-                     .get(image_category))
-
-            # 尝试 "general" 作为后备
-            if stats is None:
-                stats = self._data.get(model, {}).get(op_type, {}).get("general")
-
-            if stats is None or stats["attempts"] < min_samples:
+            stats = self._lookup_stats_unlocked(model, op_type, image_category)
+            if not self._has_enough_samples(stats, min_samples):
                 return _NEUTRAL_RATE
-
-            return min(1.0, stats["successes"] / max(stats["attempts"], 1e-6))
+            return min(1.0, float(stats["successes"]) / max(float(stats["attempts"]), 1e-6))
 
     def get_avg_score_delta(self, model: str, op_type: str,
                             image_category: str = "general") -> float:
         """返回平均得分提升量（已归一化），样本不足返回 0.0。"""
-        op_type = (op_type or "").lower().strip()
-        image_category = (image_category or "general").lower().strip()
-
         with self._lock:
-            stats = (self._data
-                     .get(model, {})
-                     .get(op_type, {})
-                     .get(image_category))
-            if stats is None or stats["attempts"] < _MIN_SAMPLES:
+            stats = self._lookup_stats_unlocked(model, op_type, image_category)
+            if not self._has_enough_samples(stats, _MIN_SAMPLES):
                 return 0.0
-            return stats["total_score_delta"] / max(stats["attempts"], 1e-6)
+            return float(stats["total_score_delta"]) / max(float(stats["attempts"]), 1e-6)
 
     def get_best_model_for(self, op_type: str, image_category: str = "general",
                            candidates: Optional[List[str]] = None) -> Optional[str]:
         """返回在该 (op_type, image_category) 场景下历史表现最好的模型名称。"""
-        op_type = (op_type or "").lower().strip()
+        op_type = canonical_op_type(op_type)
         image_category = (image_category or "general").lower().strip()
 
         with self._lock:

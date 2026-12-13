@@ -4889,6 +4889,7 @@
     $("btnQuickUpscale")?.addEventListener("click", runQuickUpscale);
     wireProStudioModals();
     wireSwitchHub();
+    wirePrefsHub();
     if (!window.__PA_HOME_READY__) wireAtelierHomeAndPoster();
     wirePosterControls();
 
@@ -9424,6 +9425,173 @@
       _renderSwEditModelRows();
     });
     $("btnSwSaveCard")?.addEventListener("click", saveSwEditorCard);
+  }
+
+  // ---------------- Personal Aesthetic Preference Memory ----------------
+  const PREFS_SCENE_LABELS = {
+    global: "全局通用",
+    general: "综合",
+    portrait: "人像",
+    landscape: "风光",
+    night: "夜景",
+    architecture: "建筑街拍",
+    indoor_food: "室内/美食",
+  };
+
+  function _prefsEsc(s) {
+    return String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function renderPrefsModal(snap) {
+    if (!snap) return;
+    const enabled = snap.enabled !== false;
+    const toggle = $("prefsEnableToggle");
+    if (toggle) toggle.checked = enabled;
+    if ($("prefsStatusText")) $("prefsStatusText").textContent = enabled ? "学习中" : "已暂停";
+    if ($("prefsFeedbackCount")) {
+      $("prefsFeedbackCount").textContent = `${Number(snap.total_feedback || 0)} 条反馈`;
+    }
+
+    const learnedBox = $("prefsLearnedBox");
+    if (learnedBox) {
+      const buckets = [];
+      if (snap.global && Object.keys(snap.global).length) {
+        buckets.push(["global", snap.global]);
+      }
+      const scenes = snap.scenes || {};
+      for (const [sc, data] of Object.entries(scenes)) {
+        if (data && Object.keys(data).length) buckets.push([sc, data]);
+      }
+      const cards = [];
+      for (const [sc, data] of buckets) {
+        const pills = [];
+        const addList = (arr, prefix, cls) => {
+          if (!Array.isArray(arr)) return;
+          for (const item of arr) {
+            pills.push(`<span class="prefs-tag ${cls}">${_prefsEsc(prefix)} ${_prefsEsc(item)}</span>`);
+          }
+        };
+        addList(data.preferred_styles, "偏好风格", "pos");
+        addList(data.preferred_luts, "偏好 LUT", "pos");
+        addList(data.preferred_gears, "常用档位", "pos");
+        addList(data.preferred_editors, "常用模型", "pos");
+        addList(data.tone_tendencies, "色调倾向", "pos");
+        addList(data.avoided_styles, "避开风格", "neg");
+        addList(data.avoid_tags, "避开", "neg");
+        if (pills.length) {
+          cards.push(
+            `<div class="prefs-scene-card">` +
+              `<div class="prefs-scene-title">${_prefsEsc(PREFS_SCENE_LABELS[sc] || sc)} · ${Number(data.samples || 0)} 次采样</div>` +
+              `<div class="prefs-tags">${pills.join("")}</div>` +
+            `</div>`
+          );
+        }
+      }
+      learnedBox.innerHTML = cards.length
+        ? cards.join("")
+        : `<div class="prefs-empty">尚未积累足够反馈。在画布中标星精选、导出成片或删除不满意候选后，这里会自动总结你的审美偏好。</div>`;
+    }
+
+    const notesList = $("prefsNotesList");
+    if (notesList) {
+      const notes = Array.isArray(snap.notes) ? snap.notes : [];
+      if (!notes.length) {
+        notesList.innerHTML = `<div class="prefs-empty">暂无自定义规则。添加一条后，每次规划都会自动遵守。</div>`;
+      } else {
+        notesList.innerHTML = notes
+          .map(
+            (n) =>
+              `<div class="prefs-rule-row">` +
+                `<span class="prefs-rule-scene">${_prefsEsc(PREFS_SCENE_LABELS[n.scene] || n.scene || "全局")}</span>` +
+                `<span class="prefs-rule-text">${_prefsEsc(n.text)}</span>` +
+                `<button type="button" class="icon-btn danger-hover" data-del-pref-note="${_prefsEsc(n.id)}" title="删除规则">✕</button>` +
+              `</div>`
+          )
+          .join("");
+        notesList.querySelectorAll("[data-del-pref-note]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const nid = btn.dataset.delPrefNote;
+            if (!nid) return;
+            try {
+              const res = await apiFetch(`api/preferences/notes/${encodeURIComponent(nid)}`, { method: "DELETE" });
+              renderPrefsModal(res.preferences);
+              toast("已删除该条审美规则", "ok");
+            } catch (err) {
+              toast(`删除失败：${err.message}`, "error");
+            }
+          });
+        });
+      }
+    }
+  }
+
+  async function openPrefsModal() {
+    $("prefsModal")?.classList.remove("hidden");
+    try {
+      const res = await apiFetch("api/preferences");
+      renderPrefsModal(res.preferences);
+    } catch (err) {
+      toast(`读取审美偏好失败：${err.message}`, "error");
+    }
+  }
+
+  function closePrefsModal() {
+    $("prefsModal")?.classList.add("hidden");
+  }
+
+  function wirePrefsHub() {
+    $("btnOpenPrefs")?.addEventListener("click", () => openPrefsModal());
+    $("btnPrefsClose")?.addEventListener("click", closePrefsModal);
+    $("btnPrefsDone")?.addEventListener("click", closePrefsModal);
+    document.querySelector("#prefsModal .lightbox-backdrop")?.addEventListener("click", closePrefsModal);
+    $("prefsEnableToggle")?.addEventListener("change", async (e) => {
+      const enabled = !!e.target.checked;
+      try {
+        const res = await apiFetch("api/preferences/toggle", {
+          method: "POST",
+          body: JSON.stringify({ enabled }),
+        });
+        renderPrefsModal(res.preferences);
+        toast(enabled ? "已开启个人审美偏好学习" : "已暂停个人审美偏好学习", "ok");
+      } catch (err) {
+        toast(`切换失败：${err.message}`, "error");
+      }
+    });
+    $("prefsNoteForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const inp = $("prefsNoteInput");
+      const text = (inp?.value || "").trim();
+      const scene = $("prefsNoteScene")?.value || "global";
+      if (!text) return;
+      try {
+        const res = await apiFetch("api/preferences/notes", {
+          method: "POST",
+          body: JSON.stringify({ text, scene }),
+        });
+        if (inp) inp.value = "";
+        renderPrefsModal(res.preferences);
+        toast("已保存审美偏好规则", "ok");
+      } catch (err) {
+        toast(`保存失败：${err.message}`, "error");
+      }
+    });
+    $("btnPrefsReset")?.addEventListener("click", async () => {
+      if (!window.confirm("确定清空所有已学习的审美偏好和自定义规则吗？此操作不可撤销。")) return;
+      try {
+        const res = await apiFetch("api/preferences/reset", {
+          method: "POST",
+          body: JSON.stringify({ keep_notes: false }),
+        });
+        renderPrefsModal(res.preferences);
+        toast("已重置个人审美偏好记忆", "ok");
+      } catch (err) {
+        toast(`重置失败：${err.message}`, "error");
+      }
+    });
   }
 
   // ---------------- Boot ----------------

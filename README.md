@@ -65,7 +65,7 @@ photoagent-studio --no-auth --open      # opens http://127.0.0.1:8805/#studio
 - **Visual multi-round editing tree**: drop in any photo and watch PhotoAgent branch candidate edits into canvas nodes, compare any two nodes with split-view/loupe zoom, re-run from any node, or export the final image.
 - **Built-in Switch Hub (no hand-editing YAML)**: add any combination of OpenAI, Gemini (Nano Banana), Claude, OpenRouter, DashScope (Qwen), Volcengine Ark (Seedream), fal.ai, Pika, or custom OpenAI-compatible relays (OneAPI / NewAPI / LibTV) directly in the browser with custom model names.
 - **Works immediately with zero API keys**: local CPU lossless tools (Lightroom-style color grading, 19 film 3D LUTs, smart crop/horizon leveling, 2× detail upscale, and in-process MCTS CPU proxies) run in `< 0.3s` out of the box.
-- **Private local state**: uploads and SQLite project state default to `~/.cache/photoagent/studio` (`$PHOTOAGENT_STUDIO_HOME`) so your checkout stays clean. For non-loopback access, omit `--no-auth` to require the generated local access token.
+- **Private local state & personal taste memory**: uploads, SQLite projects, and learned aesthetic preferences (from starring/exporting/explicit rules) stay strictly local under `~/.cache/photoagent/studio` (`$PHOTOAGENT_STUDIO_HOME`). Manage CLI preference rules anytime with `photoagent memory prefer "Keep portrait skin natural" --scene portrait`. For non-loopback access, omit `--no-auth` to require the generated local access token.
 
 ## Quick start (CLI & API, no GPU)
 
@@ -378,7 +378,8 @@ photoagent/
     hosted_image_editors.py  fal.ai / DashScope / Ark / Pika
     execution_api_editors.py OpenAI / Gemini / BFL / OpenAI-compatible relays
     evaluation*.py       Evaluator (CLIP, LAION aesthetic, ImageReward, UGC reward, VLM judge)
-    memory.py            editing history and tool statistics
+    memory.py            editing history, episodic/archetype memory and tool statistics
+    user_preference_memory.py  per-scene personal aesthetic taste learning & explicit rules
   cli.py  service.py  api_server.py  mcp_server.py  doctor.py
 studio/                  PhotoAgent Studio: infinite-canvas workbench + Switch Hub (`photoagent-studio`)
 config/                  presets, editor catalog, gears

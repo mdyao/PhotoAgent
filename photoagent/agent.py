@@ -336,6 +336,7 @@ class SimpleImageEditingAgent:
         self.episodic_memory = memory_components["episodic_memory"]
         self.editor_memory = memory_components["editor_memory"]
         self.archetype_memory = memory_components["archetype_memory"]
+        self.user_pref_memory = memory_components["user_pref_memory"]
         self._editor_memory_tool_weight = memory_components["editor_memory_tool_weight"]
         self.enable_visual_reflection = memory_components["enable_visual_reflection"]
         self.visual_reflection_max_images = memory_components["visual_reflection_max_images"]
@@ -1763,6 +1764,78 @@ class SimpleImageEditingAgent:
             return False
         return True
 
+    def _user_pref_candidate_bonus(self, action: Any) -> float:
+        """Bounded aesthetic preference tie-breaker (±0.03 max), never overrides faithfulness."""
+        upm = getattr(self, "user_pref_memory", None)
+        if upm is None or not getattr(upm, "enabled", False):
+            return 0.0
+        try:
+            scene = getattr(self, "_current_image_category", None) or (
+                (getattr(self, "_current_image_analysis", None) or {}).get("image_type")
+                or "general"
+            )
+            prompt = self._get_action_description(action) if action is not None else ""
+            editor = self._action_editor_tool(action) if action is not None else ""
+            meta = (action.get("metadata") or {}) if isinstance(action, dict) else {}
+            style = str(
+                meta.get("style") or getattr(self, "_session_style", None) or ""
+            ).strip()
+            gear = str(getattr(self, "_session_gear", None) or "").strip()
+            return float(
+                upm.candidate_bonus(
+                    scene=scene,
+                    style=style or None,
+                    gear=gear or None,
+                    editor=editor or None,
+                    prompt=prompt,
+                )
+            )
+        except Exception:
+            return 0.0
+
+    def _record_model_perf_for_actions(
+        self,
+        actions: List[Any],
+        *,
+        fallback_editor: str,
+        fallback_op: Optional[str],
+        img_cat: str,
+        real_gain: float,
+        success: bool,
+    ) -> List[Tuple[str, str, str, float]]:
+        """Record model performance across single or multi-step planned actions."""
+        recorded: List[Tuple[str, str, str, float]] = []
+        mp = getattr(self, "model_perf_memory", None)
+        if mp is None:
+            return recorded
+        items = [a for a in (actions or []) if a is not None]
+        if not items:
+            if fallback_editor and fallback_editor != "unknown" and fallback_op:
+                model_name = str(fallback_editor).split("+")[0]
+                mp.record(model_name, fallback_op, img_cat, real_gain, success)
+                recorded.append((model_name, fallback_op, img_cat, float(real_gain)))
+            return recorded
+
+        n = len(items)
+        step_gain = float(real_gain) / float(n)
+        for act in items:
+            ed = self._action_editor_tool(act) or fallback_editor
+            if not ed or ed == "unknown":
+                continue
+            model_name = str(ed).split("+")[0]
+            prompt = self._get_action_description(act)
+            op = None
+            if hasattr(self.planner, "_extract_operation_type"):
+                op = self.planner._extract_operation_type(prompt)
+            if not op:
+                tf = self._action_instruction_fields(act)
+                op = tf.get("operation_type") or tf.get("instruction_type") or fallback_op
+            if not op:
+                continue
+            mp.record(model_name, op, img_cat, step_gain, success)
+            recorded.append((model_name, op, img_cat, step_gain))
+        return recorded
+
     def _rank_candidates_for_gear(
         self,
         cand_evals: List[Tuple[Any, ...]],
@@ -1773,9 +1846,18 @@ class SimpleImageEditingAgent:
         policy = self._session_gear_policy()
 
         def _sel_score(item: Tuple[Any, ...]) -> float:
-            if len(item) > 5 and isinstance(item[5], dict):
-                return self._selection_score_from_detail(item[5])
-            return float(item[2])
+            detail = item[5] if len(item) > 5 and isinstance(item[5], dict) else None
+            base = (
+                self._selection_score_from_detail(detail)
+                if detail is not None
+                else float(item[2])
+            )
+            if detail is None or (
+                not detail.get("_incomparable")
+                and detail.get("quality_available") is not False
+            ):
+                base += self._user_pref_candidate_bonus(item[1])
+            return base
 
         content_accepted = bool(getattr(self, "_session_accepted_content", False))
         if policy.defer_crop_until_content and not content_accepted:
@@ -2725,6 +2807,15 @@ class SimpleImageEditingAgent:
             search.search_log["search_rounds"].clear()
             search.search_log["final_selection_path"].clear()
             search._start_new_round()
+        # True zero-memory ablation: when memory.preset == "off", do not carry in-RAM
+        # model performance stats across independent requests in a long-lived service.
+        mem_cfg = self.config.get("memory") if isinstance(self.config, dict) else None
+        if (
+            isinstance(mem_cfg, dict)
+            and str(mem_cfg.get("preset") or "").strip().lower() == "off"
+            and getattr(self, "model_perf_memory", None) is not None
+        ):
+            self.model_perf_memory.clear_in_memory()
 
     def edit_image_with_instructions(self, input_path: str, output_path: str,
                                  max_steps: int = None, user_prompt: Optional[str] = None,
@@ -3869,13 +3960,14 @@ class SimpleImageEditingAgent:
                         operation_type, fail_editor, False, real_gain,
                         image_category=em_cat)
 
-                # 更新 ModelPerformanceMemory（失败）
+                # 更新 ModelPerformanceMemory（失败并落盘）
                 try:
                     if fail_editor and fail_editor != "unknown" and operation_type:
                         img_cat = self._current_image_analysis.get('image_type', 'general')
                         self.model_perf_memory.record(
                             fail_editor.split("+")[0], operation_type, img_cat, real_gain, False
                         )
+                        self.model_perf_memory.save()
                 except Exception:
                     pass
 
@@ -4023,13 +4115,21 @@ class SimpleImageEditingAgent:
                     operation_type, editor_tool, True, real_gain,
                     image_category=em_cat)
 
-            # 更新 ModelPerformanceMemory（成功）
+            # 更新 ModelPerformanceMemory（支持多步 MCTS 按步归因，并记录以便收尾回滚修正）
             try:
-                if editor_tool and editor_tool != "unknown" and operation_type:
-                    img_cat = self._current_image_analysis.get('image_type', 'general')
-                    self.model_perf_memory.record(
-                        editor_tool.split("+")[0], operation_type, img_cat, real_gain, True
-                    )
+                img_cat = self._current_image_analysis.get('image_type', 'general')
+                planned_list = getattr(best_child, "planned_actions", None) or [best_action]
+                recorded_mp = self._record_model_perf_for_actions(
+                    planned_list,
+                    fallback_editor=editor_tool,
+                    fallback_op=operation_type,
+                    img_cat=img_cat,
+                    real_gain=real_gain,
+                    success=True,
+                )
+                if recorded_mp and edit_history:
+                    edit_history[-1]["_model_perf_records"] = recorded_mp
+                if recorded_mp:
                     self.model_perf_memory.save()
             except Exception:
                 pass
@@ -4189,9 +4289,26 @@ class SimpleImageEditingAgent:
         elif getattr(self.evaluator, "_pairwise_decision", False) and getattr(
             self, "_session_input_image", None
         ) is not None:
+            pre_rollback_history = list(edit_history)
             current_image, final_score = self._final_pairwise(
                 edit_history, current_image, initial_score, round_one_evidence
             )
+            if len(edit_history) < len(pre_rollback_history):
+                rolled_back = pre_rollback_history[len(edit_history):]
+                try:
+                    reverted_any = False
+                    for dropped in rolled_back:
+                        for m_name, m_op, m_cat, m_gain in (
+                            dropped.get("_model_perf_records") or []
+                        ):
+                            self.model_perf_memory.record_rollback(
+                                m_name, m_op, m_cat, m_gain
+                            )
+                            reverted_any = True
+                    if reverted_any:
+                        self.model_perf_memory.save()
+                except Exception:
+                    pass
             raw_final_score = float(final_score)
             total_improvement = final_score - initial_score
         else:
@@ -4530,6 +4647,13 @@ class SimpleImageEditingAgent:
         if self.strategy_library_path:
             save_strategy_library(self.strategy_library, self.strategy_library_path)
             logger.info(f"📚 [Strategy Library] 策略库已保存: {self.strategy_library_path}")
+
+        # 保存 ModelPerformanceMemory（确保仅失败/回滚会话也落盘）
+        if getattr(self, "model_perf_memory", None) is not None:
+            try:
+                self.model_perf_memory.save()
+            except Exception:
+                pass
 
         # 方案A: 记录 Episodic Memory（无论成功与否都记录，失败经验也有价值）
         if self.episodic_memory is not None:
@@ -5075,7 +5199,19 @@ class SimpleImageEditingAgent:
             editor_memory_summary = (editor_memory_summary + "\n\n" + model_perf_context).strip()
             logger.info("  📊 [ModelPerformanceMemory] 已注入模型能力上下文到 Perceiver")
 
-        # 使用统一的原子步骤规划接口（规划阶段使用内置默认感知占位，见 plan_atomic_steps）
+        # 个人审美偏好记忆（UserPreferenceMemory）
+        user_pref_guidance = None
+        upm = getattr(self, "user_pref_memory", None)
+        if upm is not None and getattr(upm, "enabled", False):
+            try:
+                pref_cat = getattr(self, "_current_image_category", "general")
+                user_pref_guidance = upm.format_for_planner(scene=pref_cat)
+                if user_pref_guidance:
+                    logger.info("  🎨 [UserPreferenceMemory] 已注入个人审美偏好上下文")
+            except Exception as e:
+                logger.debug(f"  🎨 [UserPreferenceMemory] 格式化失败: {e}")
+
+        # 使用统一的原子步骤规划接口（传入真实评分、场景、视觉反思张数与个人偏好）
         if hasattr(self.planner, 'plan_atomic_steps'):
             executable_tools = None
             if hasattr(self.editor, 'tool_map') and isinstance(self.editor.tool_map, dict):
@@ -5087,19 +5223,43 @@ class SimpleImageEditingAgent:
                 extra_parts.append(str(self._reflexion_hint).strip())
                 self._reflexion_hint = None
             extra_ctx = "\n\n".join(p for p in extra_parts if p) or None
-            steps = self.planner.plan_atomic_steps(
-                image=input_image,
-                history=history,
-                user_prompt=user_prompt,
-                strategy_library=strategy_library,
-                episodic_guidance=episodic_guidance,
-                editor_memory_summary=editor_memory_summary,
-                archetype_guidance=archetype_guidance,
-                executable_tools=executable_tools,
-                perceiver_hint=getattr(self, '_perceiver_hint', ''),
-                extra_context=extra_ctx,
-                gear=getattr(self, "_session_gear", None),
-            )
+            plan_kwargs: Dict[str, Any] = {
+                "image": input_image,
+                "history": history,
+                "user_prompt": user_prompt,
+                "strategy_library": strategy_library,
+                "episodic_guidance": episodic_guidance,
+                "editor_memory_summary": editor_memory_summary,
+                "archetype_guidance": archetype_guidance,
+                "executable_tools": executable_tools,
+                "perceiver_hint": getattr(self, '_perceiver_hint', ''),
+                "extra_context": extra_ctx,
+                "gear": getattr(self, "_session_gear", None),
+            }
+            optional_plan_kwargs: Dict[str, Any] = {
+                "current_score": getattr(self, "_current_initial_score", None),
+                "scene_type": getattr(self, "_current_image_category", None),
+                "max_visual_images": (
+                    getattr(self, "visual_reflection_max_images", 3)
+                    if getattr(self, "enable_visual_reflection", True)
+                    else 0
+                ),
+                "user_preference_guidance": user_pref_guidance,
+            }
+            try:
+                import inspect as _inspect
+
+                sig = _inspect.signature(self.planner.plan_atomic_steps)
+                has_var_kw = any(
+                    p.kind == _inspect.Parameter.VAR_KEYWORD
+                    for p in sig.parameters.values()
+                )
+                for k, v in optional_plan_kwargs.items():
+                    if has_var_kw or k in sig.parameters:
+                        plan_kwargs[k] = v
+            except Exception:
+                plan_kwargs.update(optional_plan_kwargs)
+            steps = self.planner.plan_atomic_steps(**plan_kwargs)
             if not isinstance(steps, list):
                 steps = []
             steps = reorder_steps_via_edit_graph(

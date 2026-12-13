@@ -27,6 +27,7 @@ python studio/run.py --no-auth --open
 
 - **Zero-key local CPU tools**: lossless tone/color adjustments, 19 film 3D LUTs, smart crop & horizon leveling, 2x detail upscale, and in-process MCTS exploration proxies run locally in `< 0.3s` without a GPU or API key.
 - **Visual Switch Hub (multi-provider APIs)**: click the provider switcher in Studio to add OpenAI, Gemini (Nano Banana), Anthropic Claude, OpenRouter, DashScope (Qwen), Volcengine Ark (Seedream), fal.ai, Pika, or any OpenAI-compatible relay (OneAPI / NewAPI / LibTV) with custom model IDs.
+- **Personal Aesthetic Preference Memory**: starring favorites, exporting results, or deleting disliked candidates automatically updates your local taste profile per scene (`$PHOTOAGENT_STUDIO_HOME/state/user_preferences.json`), and you can inspect, pause, reset, or add explicit rules anytime from the top-bar preference dialog (or via `photoagent memory prefer` in the CLI).
 - **Isolated local storage**: uploaded photos, thumbnails, and SQLite project state default to `$PHOTOAGENT_HOME/studio` (`~/.cache/photoagent/studio`) so running Studio never modifies the repository directory. Override with `PHOTOAGENT_STUDIO_HOME`, `PHOTOAGENT_STATE_DIR`, or `PHOTOAGENT_DATA_DIR`.
 
 ## Useful options

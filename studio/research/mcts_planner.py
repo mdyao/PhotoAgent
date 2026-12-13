@@ -227,8 +227,25 @@ class PhotoAgentMCTSPlanner:
             accepted = best is not None and verdict.overall_score > before + self.config.min_improvement
             for action, result in results:
                 won = accepted and action is chosen
-                note = result.veto_reason or ("accepted" if won else "not selected" if accepted else "reverted")
-                memory.record(index, action, before, result.overall_score, won, result.faithfulness_ok, note)
+                faithful_gain = (
+                    result.faithfulness_ok is True
+                    and result.overall_score > before + self.config.min_improvement
+                )
+                if won:
+                    outcome = "accepted"
+                elif accepted and faithful_gain:
+                    outcome = "not_selected"
+                else:
+                    outcome = "rejected"
+                note = result.veto_reason or (
+                    "accepted" if outcome == "accepted"
+                    else "not selected" if outcome == "not_selected"
+                    else "reverted"
+                )
+                memory.record(
+                    index, action, before, result.overall_score, won,
+                    result.faithfulness_ok, note, outcome=outcome,
+                )
             row = dict(round=index, editor_tool=chosen.tool, instruction=chosen.instruction,
                        score_before=before, score_after=verdict.overall_score,
                        improvement=verdict.overall_score-before, accepted=accepted,

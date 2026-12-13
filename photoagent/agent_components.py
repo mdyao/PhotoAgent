@@ -15,6 +15,7 @@ from photoagent.config_loader import (
 from photoagent.sub_agents.memory import ArchetypeMemory, EditorMemory, EpisodicMemory
 from photoagent.sub_agents.memory_config import DEFAULT_MEMORY_FILENAME
 from photoagent.sub_agents.model_performance_memory import ModelPerformanceMemory
+from photoagent.sub_agents.user_preference_memory import UserPreferenceMemory
 
 logger = logging.getLogger(__name__)
 
@@ -252,12 +253,31 @@ def initialize_memory_components(
     else:
         logger.info("👁️ [Visual Reflection] 未启用")
 
+    pref_cfg = memory_root.get("user_preferences") or {}
+    if not isinstance(pref_cfg, dict):
+        pref_cfg = {}
+    if parse_strict_bool(pref_cfg.get("enable"), default=False):
+        raw_pref = pref_cfg.get("path")
+        if raw_pref is None:
+            raw_pref = DEFAULT_MEMORY_FILENAME["user_preferences"]
+        pref_path = _resolve_state_path(
+            raw_pref,
+            state_root,
+            field_name="memory.user_preferences.path",
+        )
+        user_pref_memory = UserPreferenceMemory(pref_path)
+        logger.info("🎨 [UserPreferenceMemory] 已启用，路径: %s", pref_path)
+    else:
+        user_pref_memory = None
+        logger.info("🎨 [UserPreferenceMemory] 未启用")
+
     return {
         "strategy_library": strategy_library,
         "strategy_library_path": strategy_library_path,
         "episodic_memory": episodic_memory,
         "editor_memory": editor_memory,
         "archetype_memory": archetype_memory,
+        "user_pref_memory": user_pref_memory,
         "editor_memory_tool_weight": editor_memory_tool_weight,
         "enable_visual_reflection": enable_visual_reflection,
         "visual_reflection_max_images": visual_reflection_max_images,

@@ -38,24 +38,36 @@ def _quality_tier(overall_score: float) -> str:
     return "high_quality"
 
 
-def _quality_profile_similarity(a: Dict[str, float], b: Dict[str, float]) -> float:
-    """Cosine-like similarity between two quality profile dicts (shared numeric keys)."""
-    keys = set(a.keys()) & set(b.keys())
+def _is_finite_number(val: Any) -> bool:
+    return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(val)
+
+
+def _quality_profile_similarity(a: Dict[str, Any], b: Dict[str, Any]) -> float:
+    """Cosine-like similarity between two quality profile dicts (shared finite numeric keys)."""
+    keys = [
+        k for k in (set(a.keys()) & set(b.keys()))
+        if _is_finite_number(a.get(k)) and _is_finite_number(b.get(k))
+    ]
     if not keys:
         return 0.0
-    dot = sum(a[k] * b[k] for k in keys)
-    mag_a = math.sqrt(sum(a[k] ** 2 for k in keys)) or 1e-9
-    mag_b = math.sqrt(sum(b[k] ** 2 for k in keys)) or 1e-9
+    dot = sum(float(a[k]) * float(b[k]) for k in keys)
+    mag_a = math.sqrt(sum(float(a[k]) ** 2 for k in keys)) or 1e-9
+    mag_b = math.sqrt(sum(float(b[k]) ** 2 for k in keys)) or 1e-9
     return dot / (mag_a * mag_b)
 
 
-def _qp_embedding_vector(qp: Optional[Dict[str, float]]) -> np.ndarray:
+def _qp_embedding_vector(qp: Optional[Dict[str, Any]]) -> np.ndarray:
     """Fixed-size embedding from quality_profile for FAISS / cosine rerank."""
     keys = (
         "initial_overall", "initial_aesthetic", "initial_clip",
         "initial_imagereward", "initial_ugc",
     )
-    v = np.array([float((qp or {}).get(k, 0.0)) for k in keys], dtype=np.float32)
+    vals = []
+    src = qp if isinstance(qp, dict) else {}
+    for k in keys:
+        raw = src.get(k, 0.0)
+        vals.append(float(raw) if _is_finite_number(raw) else 0.0)
+    v = np.array(vals, dtype=np.float32)
     n = float(np.linalg.norm(v)) or 1.0
     return v / n
 
@@ -951,26 +963,30 @@ class ArchetypeMemory:
 
     # ---------- rebuild from episodes ----------
 
-    def maybe_rebuild(self, episodic_memory: 'EpisodicMemory'):
+    def maybe_rebuild(self, episodic_memory: 'EpisodicMemory') -> bool:
         """
         增量更新: 每 rebuild_interval 个新 episode 触发一次局部更新。
         只重建本轮新增 episodes 涉及的 group_key，其余 archetypes 保持不变。
         首次或 episodes 较少时退化为全量重建。
         """
         if self.ensure_fresh(episodic_memory):
-            return
+            return True
         with self._lock:
             self._episodes_since_rebuild += 1
-            if self._episodes_since_rebuild < self.rebuild_interval:
-                return
+            should_rebuild = self._episodes_since_rebuild >= self.rebuild_interval
             since = self._episodes_since_rebuild
-            self._episodes_since_rebuild = 0
+            if should_rebuild:
+                self._episodes_since_rebuild = 0
+        if not should_rebuild:
+            # Persist incremental counter so separate CLI runs still reach rebuild_interval.
+            self.save()
+            return False
 
         # 直接用 episodic_memory 的快照
         episodes_snapshot = episodic_memory.snapshot_episodes()
 
         if len(episodes_snapshot) < 5:
-            return
+            return False
 
         # 确定本轮新增的 episodes（最近 since 个）
         new_episodes = (
@@ -983,6 +999,7 @@ class ArchetypeMemory:
         # 对受影响的 group_key 进行局部重建
         self._rebuild_groups(episodes_snapshot, affected_keys, max_archetypes=10)
         self.save()
+        return True
 
     @classmethod
     def _tokenize_scene(cls, text: str) -> List[str]:
@@ -1152,8 +1169,8 @@ class ArchetypeMemory:
                 'avg_improvement': r[1],
                 'editors': [e for e in r[2][:5] if e],
             }
-            for r in recipes[:3]
-        ]
+            for r in recipes if r[1] > 0
+        ][:3]
         worst_recipes = [
             {
                 'sequence': r[0][:5],
@@ -1260,7 +1277,7 @@ class ArchetypeMemory:
         if best_match is None:
             return None
 
-        # 同 category：阈值 2.0；跨 category 需更强证据
+        # 同 category：阈值 2.0；跨具体场景（如 landscape vs portrait）禁止仅靠质量分接近误命中
         # 纯 general 且无 keyword overlap：不放行（避免空转 boost）
         gk_tier, gk_cat = self._split_group_key(best_match.get("group_key", ""))
         gk_cat_l = (gk_cat or "general").strip().lower()
@@ -1268,6 +1285,13 @@ class ArchetypeMemory:
             return None
         if best_cat_exact:
             return best_match if best_score >= 2.0 else None
+        concrete_mismatch = (
+            cat not in ("", "general", "unknown")
+            and gk_cat_l not in ("", "general", "unknown")
+            and cat != gk_cat_l
+        )
+        if concrete_mismatch:
+            return best_match if (best_kw_overlap >= 2 and best_score >= 4.0) else None
         if best_kw_overlap >= 1 and best_score >= 3.0:
             return best_match
         return best_match if best_score >= 4.0 else None

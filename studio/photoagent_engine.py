@@ -8,6 +8,7 @@ import math
 import json
 import os
 import re
+import sys
 import threading
 import time
 import urllib.error
@@ -25,6 +26,34 @@ VLM_MODEL = os.environ.get("PHOTOAGENT_VLM_MODEL", "qwen3-vl-32b")
 PAPER_MCTS_URL = (os.environ.get("PHOTOAGENT_PAPER_URL") or os.environ.get("PAPER_MCTS_URL", "")).rstrip("/")
 ROOT_DIR = Path(__file__).resolve().parent
 GPU_TOKEN_PATH = os.environ.get("PHOTOAGENT_GPU_TOKEN_PATH", "")
+
+_PREF_LOCK = threading.Lock()
+_PREF_STORE: Any = None
+_PREF_PATH: Optional[str] = None
+
+
+def _import_user_pref_cls():
+    try:
+        from photoagent.sub_agents.user_preference_memory import UserPreferenceMemory
+        return UserPreferenceMemory
+    except ImportError:
+        repo_parent = str(ROOT_DIR.parent)
+        if repo_parent not in sys.path:
+            sys.path.insert(0, repo_parent)
+        from photoagent.sub_agents.user_preference_memory import UserPreferenceMemory
+        return UserPreferenceMemory
+
+
+def get_user_pref_memory():
+    """Return the Studio UserPreferenceMemory singleton bound to switch_hub.STATE_DIR."""
+    global _PREF_STORE, _PREF_PATH
+    target_path = str(Path(switch_hub.STATE_DIR) / "user_preferences.json")
+    with _PREF_LOCK:
+        if _PREF_STORE is None or _PREF_PATH != target_path:
+            cls = _import_user_pref_cls()
+            _PREF_STORE = cls(target_path)
+            _PREF_PATH = target_path
+        return _PREF_STORE
 
 
 def _load_gpu_token() -> str:
@@ -894,6 +923,12 @@ def diagnose_and_plan(
     style_list_str = ", ".join(k for k in STYLES if k != "auto")
     lut_list_str = ", ".join(k for k in LUT_PRESETS if k != "auto")
 
+    pref_guidance = ""
+    try:
+        pref_guidance = get_user_pref_memory().format_for_planner(scene="general")
+    except Exception:
+        pref_guidance = ""
+
     sys_prompt = (
         "You are PhotoAgent, an award-winning commercial photographer, colorist, and visual aesthetic planner. "
         "Diagnose lighting, color cast, distracting clutter, and composition with precision, then write crisp, "
@@ -905,6 +940,7 @@ User instruction: {user_instruction or '(Auto aesthetic retouch — make it look
 Gear: {gear} — {gear_spec['instruction']}
 Requested style: {style} ({style_spec['prompt'] or 'Choose the single best style from: ' + style_list_str})
 {('Previous round critique to improve upon: ' + prev_critique) if prev_critique else ''}
+{pref_guidance if pref_guidance else ''}
 
 Return STRICT JSON with keys:
 - "scene_category": one of ["portrait", "night", "landscape", "architecture", "indoor_food", "general"]
@@ -1196,16 +1232,45 @@ def pick_best_by_tournament(
     faithful_cands: List[dict],
     user_instruction: str,
     gear: str,
+    *,
+    scene_category: str = "general",
+    style: str = "",
 ) -> Tuple[Optional[dict], str]:
     faithful_cands = [c for c in faithful_cands if passes_vetting(c.get("judge"))]
     if not faithful_cands:
         return None, ""
     if len(faithful_cands) == 1:
         return faithful_cands[0], ""
+    try:
+        pref_mem = get_user_pref_memory()
+    except Exception:
+        pref_mem = None
+
+    def _pref_tiebreak(cand: dict) -> float:
+        if pref_mem is None or not getattr(pref_mem, "enabled", False):
+            return 0.0
+        try:
+            # candidate_bonus is strictly bounded in [-0.03, +0.03]; scaled to 0..10 (~±0.09 max)
+            # so it only breaks near-ties among faithful candidates.
+            return 3.0 * float(
+                pref_mem.candidate_bonus(
+                    scene=cand.get("scene_category") or scene_category or "general",
+                    style=cand.get("style") or style or None,
+                    lut=cand.get("lut") or None,
+                    gear=gear or None,
+                    editor=cand.get("editor_id") or cand.get("editor") or None,
+                    prompt=cand.get("prompt") or "",
+                )
+            )
+        except Exception:
+            return 0.0
+
     ordered = sorted(
         faithful_cands,
         key=lambda c: (
-            c["judge"]["aesthetic_score"] + 0.6 * float(c["judge"].get("ugc_delta") or 0.0),
+            c["judge"]["aesthetic_score"]
+            + 0.6 * float(c["judge"].get("ugc_delta") or 0.0)
+            + _pref_tiebreak(c),
             c["judge"]["improvement_delta"],
         ),
         reverse=True,
@@ -1653,7 +1718,12 @@ def builtin_paper_planner(config, use_vlm=False, *, cancel_event=None):
             proposer.used_cloud_api |= usage.used_cloud_api
             USAGE.reset(token)
 
-    proposer = VLMPerceiver(caller, editors)
+    pref_guidance = ""
+    try:
+        pref_guidance = get_user_pref_memory().format_for_planner(scene="general")
+    except Exception:
+        pref_guidance = ""
+    proposer = VLMPerceiver(caller, editors, preference_guidance=pref_guidance)
     executor = ActionExecutor(editors, allow_cloud=config.allow_cloud, seed=config.seed, cancel_event=cancel_event)
     return PhotoAgentMCTSPlanner(config, proposer=proposer, executor=executor)
 

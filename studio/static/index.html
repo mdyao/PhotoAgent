@@ -1145,6 +1145,7 @@
         <span id="clusterLabel">检测集群…</span>
       </button>
       <button id="btnOpenSwitch" class="status-pill" title="模型与 API 供应商切换中心（本地 GPU + 云端 BYOK 多选并发）">Switch</button>
+      <button id="btnOpenPrefs" class="status-pill" title="个人审美偏好记忆：自动学习你的标星与导出偏好，也可手写偏好规则">审美偏好</button>
       <div class="divider-v"></div>
       <button id="btnTopTestset" class="top-testset-btn" title="打开 PhotoAgent 测试集（1026 张，可拖入画布）">
         <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
@@ -2018,6 +2019,57 @@
             <button type="button" id="btnSwSaveCard" class="btn-primary full-width">保存卡片</button>
           </div>
         </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- Personal Aesthetic Preference Memory Modal -->
+  <div id="prefsModal" class="lightbox-modal hidden" role="dialog" aria-modal="true" aria-labelledby="prefsModalTitle">
+    <div class="lightbox-backdrop"></div>
+    <div class="lightbox-dialog prefs-dialog">
+      <div class="lightbox-head">
+        <div>
+          <h3 id="prefsModalTitle">个人审美偏好记忆</h3>
+          <p id="prefsSummaryHint" class="sw-sub">从你的标星精选、导出与删除行为自动学习审美口味，也支持直接写偏好规则。</p>
+        </div>
+        <div class="sw-head-actions">
+          <label class="toggle-inline">
+            <input type="checkbox" id="prefsEnableToggle" checked />
+            <span id="prefsStatusText">学习中</span>
+          </label>
+          <button type="button" id="btnPrefsClose" class="icon-btn" aria-label="关闭">✕</button>
+        </div>
+      </div>
+      <div class="prefs-body">
+        <section class="prefs-section">
+          <div class="prefs-sec-head">
+            <h4>已学到的审美画像</h4>
+            <span id="prefsFeedbackCount" class="prefs-count-pill">0 条反馈</span>
+          </div>
+          <div id="prefsLearnedBox" class="prefs-learned-box"></div>
+        </section>
+        <section class="prefs-section">
+          <div class="prefs-sec-head">
+            <h4>自定义审美规则（始终优先注入规划器）</h4>
+          </div>
+          <form id="prefsNoteForm" class="prefs-note-form">
+            <select id="prefsNoteScene" class="ctrl-select prefs-scene-sel" aria-label="适用场景">
+              <option value="global">全局通用</option>
+              <option value="portrait">人像</option>
+              <option value="landscape">风光</option>
+              <option value="night">夜景</option>
+              <option value="architecture">建筑街拍</option>
+              <option value="indoor_food">室内/美食</option>
+            </select>
+            <input id="prefsNoteInput" type="text" class="ctrl-select" maxlength="200" placeholder="例如：人像保持自然肤质不要过度磨皮、偏清透冷调" />
+            <button type="submit" class="btn-primary">添加规则</button>
+          </form>
+          <div id="prefsNotesList" class="prefs-notes-list"></div>
+        </section>
+      </div>
+      <div class="prefs-foot">
+        <button type="button" id="btnPrefsReset" class="btn-sm-ghost danger-hover">清空全部偏好记忆</button>
+        <button type="button" id="btnPrefsDone" class="btn-sm-ghost">完成</button>
       </div>
     </div>
   </div>

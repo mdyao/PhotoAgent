@@ -154,25 +154,30 @@ def get_strategy_guidance(
         return None
 
     strategy = strategies[operation_type]
-    total_count = strategy.get("success_count", 0) + strategy.get("fail_count", 0)
-    if total_count == 0:
+    succ_count = int(strategy.get("success_count", 0))
+    fail_count = int(strategy.get("fail_count", 0))
+    total_count = succ_count + fail_count
+    if total_count < 2:
         return None
 
+    # Beta(1, 1) smoothed success rate avoids 1-sample 100% overconfidence.
+    smoothed_rate = (succ_count + 1.0) / (total_count + 2.0)
+
     guidance_parts = []
-    if strategy["success_rate"] > 0.7:
+    if smoothed_rate > 0.7:
         guidance_parts.append(
-            f"✅ 此类型操作历史成功率较高 ({strategy['success_rate']:.1%}, "
-            f"{strategy['success_count']}/{total_count}次成功)"
+            f"✅ 此类型操作历史成功率较高 (平滑 {smoothed_rate:.1%}, "
+            f"{succ_count}/{total_count}次成功)"
         )
-    elif strategy["success_rate"] < 0.3:
+    elif smoothed_rate < 0.35:
         guidance_parts.append(
-            f"此类型操作历史成功率较低 ({strategy['success_rate']:.1%}, "
-            f"{strategy['success_count']}/{total_count}次成功)，建议谨慎使用或尝试其他方法"
+            f"此类型操作历史成功率较低 (平滑 {smoothed_rate:.1%}, "
+            f"{succ_count}/{total_count}次成功)，建议谨慎使用或尝试其他方法"
         )
     else:
         guidance_parts.append(
-            f"📊 此类型操作历史成功率中等 ({strategy['success_rate']:.1%}, "
-            f"{strategy['success_count']}/{total_count}次成功)"
+            f"📊 此类型操作历史成功率中等 (平滑 {smoothed_rate:.1%}, "
+            f"{succ_count}/{total_count}次成功)"
         )
 
     if strategy.get("avg_score_change", 0) > 0.1:

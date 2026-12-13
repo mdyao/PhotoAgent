@@ -26,6 +26,7 @@ _MEMORY_PRESETS: Dict[str, Dict[str, Any]] = {
         "editor": {"enable": False},
         "archetype": {"enable": False},
         "model_performance": {"enable": False},
+        "user_preferences": {"enable": False},
     },
     "minimal": {
         "max_history_rounds": 3,
@@ -35,6 +36,7 @@ _MEMORY_PRESETS: Dict[str, Dict[str, Any]] = {
         "editor": {"enable": False},
         "archetype": {"enable": False},
         "model_performance": {"enable": False},
+        "user_preferences": {"enable": False},
     },
     "learning": {
         "max_history_rounds": -1,
@@ -44,6 +46,7 @@ _MEMORY_PRESETS: Dict[str, Dict[str, Any]] = {
         "editor": {"enable": True},
         "archetype": {"enable": True},
         "model_performance": {"enable": True},
+        "user_preferences": {"enable": True},
     },
     "full": {
         "max_history_rounds": -1,
@@ -53,6 +56,7 @@ _MEMORY_PRESETS: Dict[str, Dict[str, Any]] = {
         "editor": {"enable": True},
         "archetype": {"enable": True},
         "model_performance": {"enable": True},
+        "user_preferences": {"enable": True},
     },
 }
 
@@ -78,6 +82,7 @@ _MEMORY_SWITCH_STORES = (
     "editor",
     "archetype",
     "model_performance",
+    "user_preferences",
 )
 
 
@@ -203,6 +208,7 @@ DEFAULT_MEMORY_PATHS = (
     ("editor", "path", "editor_memory.json"),
     ("archetype", "path", "archetype_memory.json"),
     ("model_performance", "path", "model_performance_memory.json"),
+    ("user_preferences", "path", "user_preferences.json"),
 )
 DEFAULT_MEMORY_FILENAME = {block: default for block, _key, default in DEFAULT_MEMORY_PATHS}
 
@@ -270,6 +276,7 @@ def memory_status_lines(cfg: Dict[str, Any], base_dir: str = ".") -> List[str]:
     _flag("editor", "editor")
     _flag("archetype", "archetype")
     _flag("model_performance", "model_performance")
+    _flag("user_preferences", "user_preferences")
 
     from photoagent.config_loader import path_has_symlink_component
 

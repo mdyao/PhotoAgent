@@ -1002,6 +1002,7 @@ def launch_retouch_job(
                             "gear": gear,
                             "style": plan_info.get("chosen_style") or style,
                             "style_label": plan_info.get("chosen_style_label") or style,
+                            "scene_category": plan_info.get("scene_category") or "general",
                             "scene_type": plan_info.get("scene_type") or "",
                             "subject_lock": plan_info.get("subject_lock") or "",
                             "issues": plan_info.get("issues") or [],
@@ -1586,6 +1587,7 @@ def _sanitize_node_meta(raw_meta: Any) -> dict:
         "gear": 24,
         "style": 48,
         "style_label": 80,
+        "scene_category": 32,
         "scene_type": 64,
         "subject_lock": 200,
         "plan_summary": 400,
@@ -1772,6 +1774,68 @@ def _restore_presentation(node, current):
                 "paper_topk", "ugc_score", "ugc_delta"):
         node["meta"].pop(key, None)
     return node
+
+
+def _extract_pref_fields(node: dict) -> Optional[dict]:
+    """Extract preference-learning attributes from an edited canvas node."""
+    if not isinstance(node, dict):
+        return None
+    meta = node.get("meta") if isinstance(node.get("meta"), dict) else {}
+    ntype = str(node.get("type") or "").strip().lower()
+    style = meta.get("style") or meta.get("chosen_style")
+    lut = meta.get("lut") or meta.get("recommended_lut")
+    adjustments = meta.get("lossless_adjustments") or meta.get("adjustments")
+    if not lut and isinstance(adjustments, dict):
+        lut = adjustments.get("lut")
+    gear = meta.get("gear")
+    editor = meta.get("editor_id") or meta.get("editor_tool") or meta.get("editor")
+    prompt = meta.get("prompt") or meta.get("instruction") or ""
+    if ntype == "original" and not any((style, lut, gear, editor, adjustments, prompt)):
+        return None
+    if not any((style, lut, gear, editor, adjustments, prompt)):
+        return None
+    return {
+        "scene": str(meta.get("scene_category") or meta.get("scene") or "general"),
+        "style": str(style) if style else None,
+        "lut": str(lut) if lut else None,
+        "gear": str(gear) if gear else None,
+        "editor": str(editor) if editor else None,
+        "prompt": str(prompt) if prompt else "",
+        "adjustments": adjustments if isinstance(adjustments, dict) else None,
+    }
+
+
+def _record_pref_from_node(
+    node: dict,
+    action: str,
+    *,
+    sibling_nodes: Optional[List[dict]] = None,
+) -> None:
+    try:
+        fields = _extract_pref_fields(node)
+        if not fields:
+            return
+        rejected_siblings = []
+        for sib in sibling_nodes or []:
+            if not isinstance(sib, dict) or sib.get("id") == node.get("id"):
+                continue
+            sf = _extract_pref_fields(sib)
+            if sf:
+                rejected_siblings.append(sf)
+        upm = engine.get_user_pref_memory()
+        upm.record_feedback(
+            action,
+            scene=fields["scene"],
+            style=fields["style"],
+            lut=fields["lut"],
+            gear=fields["gear"],
+            editor=fields["editor"],
+            prompt=fields["prompt"],
+            adjustments=fields["adjustments"],
+            rejected_siblings=rejected_siblings or None,
+        )
+    except Exception:
+        pass
 
 
 def apply_canvas_op(canvas: dict, op: dict, project_id: str) -> None:
@@ -2330,6 +2394,16 @@ class PhotoAgentHandler(BaseHTTPRequestHandler):
             })
             return
 
+        if norm == "/api/preferences":
+            scene = ((qs.get("scene") or ["general"])[0] or "general").strip()
+            upm = engine.get_user_pref_memory()
+            self._send_json({
+                "ok": True,
+                "preferences": upm.snapshot(),
+                "guidance": upm.format_for_planner(scene=scene),
+            })
+            return
+
         if norm == "/api/cluster/status":
             force = (qs.get("force") or ["0"])[0] in ("1", "true", "yes")
             self._send_json(get_cached_cluster_status(force=force))
@@ -2524,12 +2598,58 @@ class PhotoAgentHandler(BaseHTTPRequestHandler):
                     return
 
                 expected_ver = body.get("expected_version")
+                pref_events: List[Tuple[dict, str, List[dict]]] = []
+
                 def _apply_all(canvas: dict):
+                    pre_nodes = list(canvas.get("nodes") or [])
+                    pre_by_id = {n.get("id"): n for n in pre_nodes if isinstance(n, dict)}
+                    pre_starred = {
+                        nid: bool((n.get("meta") or {}).get("starred"))
+                        for nid, n in pre_by_id.items()
+                    }
                     for op in ops:
+                        kind = str(op.get("op") or "").strip()
+                        if kind == "delete_nodes":
+                            del_ids = {str(i) for i in (op.get("ids") or [])}
+                            for did in del_ids:
+                                dn = pre_by_id.get(did)
+                                if dn and not pre_starred.get(did):
+                                    pref_events.append((dict(dn), "delete_result", []))
                         apply_canvas_op(canvas, op, pid)
+                        if kind == "star_nodes" and isinstance(op.get("stars"), dict):
+                            cur_nodes = list(canvas.get("nodes") or [])
+                            cur_by_id = {n.get("id"): n for n in cur_nodes if isinstance(n, dict)}
+                            for nid, flag in op["stars"].items():
+                                node = cur_by_id.get(nid)
+                                if not node:
+                                    continue
+                                was = pre_starred.get(nid, False)
+                                now_star = bool(flag)
+                                if now_star and not was:
+                                    parent_id = (
+                                        node.get("parent_id")
+                                        or (node.get("meta") or {}).get("parent_node_id")
+                                        or ""
+                                    )
+                                    sibs = [
+                                        sn for sn in cur_nodes
+                                        if isinstance(sn, dict)
+                                        and sn.get("id") != nid
+                                        and parent_id
+                                        and (
+                                            sn.get("parent_id") == parent_id
+                                            or (sn.get("meta") or {}).get("parent_node_id") == parent_id
+                                        )
+                                        and not bool((sn.get("meta") or {}).get("starred"))
+                                    ]
+                                    pref_events.append((dict(node), "star", [dict(s) for s in sibs]))
+                                elif was and not now_star:
+                                    pref_events.append((dict(node), "unstar", []))
 
                 try:
                     canvas, ver = update_project_canvas(pid, _apply_all, expected_version=expected_ver)
+                    for node_ev, act_ev, sibs_ev in pref_events:
+                        _record_pref_from_node(node_ev, act_ev, sibling_nodes=sibs_ev)
                     self._send_json({"ok": True, "canvas_version": ver, "canvas": canvas})
                 except ValueError as exc:
                     if str(exc).startswith("VERSION_CONFLICT:"):
@@ -2754,6 +2874,58 @@ class PhotoAgentHandler(BaseHTTPRequestHandler):
                     switch_config=body.get("switch_config") if isinstance(body.get("switch_config"), dict) else None,
                 )
                 self._send_json({"ok": True, "job": job}, 202)
+                return
+
+            if norm == "/api/preferences/feedback":
+                body = self._read_json()
+                action = str(body.get("action") or "").strip()
+                if not action:
+                    self._send_json({"ok": False, "error": "action required"}, 400)
+                    return
+                upm = engine.get_user_pref_memory()
+                recorded = upm.record_feedback(
+                    action,
+                    scene=str(body.get("scene") or "general"),
+                    style=body.get("style"),
+                    lut=body.get("lut"),
+                    gear=body.get("gear"),
+                    editor=body.get("editor"),
+                    prompt=str(body.get("prompt") or ""),
+                    adjustments=body.get("adjustments") if isinstance(body.get("adjustments"), dict) else None,
+                    avoid_tags=body.get("avoid_tags") if isinstance(body.get("avoid_tags"), list) else None,
+                    rejected_siblings=body.get("rejected_siblings") if isinstance(body.get("rejected_siblings"), list) else None,
+                )
+                self._send_json({"ok": True, "recorded": recorded, "preferences": upm.snapshot()})
+                return
+
+            if norm == "/api/preferences/notes":
+                body = self._read_json()
+                text = str(body.get("text") or "").strip()
+                scene = str(body.get("scene") or "global").strip()
+                if not text:
+                    self._send_json({"ok": False, "error": "text required"}, 400)
+                    return
+                upm = engine.get_user_pref_memory()
+                note = upm.add_note(text, scene=scene)
+                self._send_json({"ok": True, "note": note, "preferences": upm.snapshot()}, 201)
+                return
+
+            if norm == "/api/preferences/toggle":
+                body = self._read_json()
+                if "enabled" not in body or not isinstance(body["enabled"], bool):
+                    self._send_json({"ok": False, "error": "boolean enabled required"}, 400)
+                    return
+                upm = engine.get_user_pref_memory()
+                upm.set_enabled(body["enabled"])
+                self._send_json({"ok": True, "preferences": upm.snapshot()})
+                return
+
+            if norm == "/api/preferences/reset":
+                body = self._read_json()
+                keep_notes = body.get("keep_notes") is True
+                upm = engine.get_user_pref_memory()
+                upm.reset(keep_notes=keep_notes)
+                self._send_json({"ok": True, "preferences": upm.snapshot()})
                 return
 
             if norm == "/api/switch/owner_profiles":
@@ -3179,6 +3351,8 @@ class PhotoAgentHandler(BaseHTTPRequestHandler):
                 if not picked_nodes:
                     self._send_json({"error": "没有符合条件的可导出图片"}, 400)
                     return
+                for pn in picked_nodes:
+                    _record_pref_from_node(pn, "export")
                 with _CappedExport(max_size=16 * 1024 * 1024, mode="w+b") as buf:
                     size = build_export(buf, pid, picked_nodes)
                     kind = flt if flt in ("starred", "winner") else "selected"
@@ -3317,6 +3491,16 @@ class PhotoAgentHandler(BaseHTTPRequestHandler):
     def do_DELETE(self):
         _, norm, _ = self._norm_path()
         if not self._authorize(norm):
+            return
+        m_pref_note = re.fullmatch(r"/api/preferences/notes/([A-Za-z0-9_-]+)", norm)
+        if m_pref_note:
+            upm = engine.get_user_pref_memory()
+            removed = upm.remove_note(m_pref_note.group(1))
+            self._send_json({
+                "ok": True,
+                "removed": removed,
+                "preferences": upm.snapshot(),
+            })
             return
         m_sw = re.fullmatch(r"/api/switch/owner_profiles/([A-Za-z0-9_-]+)", norm)
         if m_sw:

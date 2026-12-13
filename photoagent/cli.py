@@ -234,6 +234,52 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Skip confirmation prompt",
     )
+    p_mpref = p_mem_sub.add_parser(
+        "prefer",
+        help="Manage personal aesthetic taste rules and view learned preferences",
+    )
+    p_mpref.add_argument(
+        "rule",
+        nargs="?",
+        default=None,
+        help="Add an explicit aesthetic preference rule (e.g. 'Keep portrait skin natural')",
+    )
+    p_mpref.add_argument(
+        "--scene",
+        default="global",
+        help="Scene scope for the rule (default: global, e.g. portrait, landscape, street, food)",
+    )
+    p_mpref.add_argument(
+        "--delete",
+        dest="delete_id",
+        default=None,
+        help="Delete an explicit preference rule by its ID",
+    )
+    p_mpref.add_argument(
+        "--list",
+        action="store_true",
+        help="Show learned taste summary and explicit rules",
+    )
+    p_mpref.add_argument(
+        "--enable",
+        action="store_true",
+        help="Enable preference learning",
+    )
+    p_mpref.add_argument(
+        "--disable",
+        action="store_true",
+        help="Pause preference learning",
+    )
+    p_mpref.add_argument(
+        "--reset",
+        action="store_true",
+        help="Reset learned preferences and explicit rules",
+    )
+    p_mpref.add_argument(
+        "--config",
+        default=None,
+        help="Preset (api | retouch | paper | full) or path to a YAML config; default: api",
+    )
 
     return p
 
@@ -418,13 +464,102 @@ def _config_path_or_default(config_path: Optional[str]) -> str:
 
 
 def _cmd_memory_status(args) -> int:
-    from photoagent.config_loader import state_dir
-    from photoagent.sub_agents.memory_config import memory_status_lines
+    from photoagent.config_loader import _resolve_state_path, path_has_symlink_component, state_dir
+    from photoagent.sub_agents.memory_config import DEFAULT_MEMORY_FILENAME, memory_status_lines
+    from photoagent.sub_agents.user_preference_memory import UserPreferenceMemory
 
     path = _config_path_or_default(args.config)
     cfg = _load_config_dict(path, light=True)
-    for line in memory_status_lines(cfg, base_dir=state_dir()):
+    state_root = state_dir()
+    for line in memory_status_lines(cfg, base_dir=state_root):
         print(line)
+    pref_cfg = (cfg.get("memory") or {}).get("user_preferences") or {}
+    raw_pref = (
+        pref_cfg.get("path")
+        if isinstance(pref_cfg, dict) and pref_cfg.get("path")
+        else DEFAULT_MEMORY_FILENAME["user_preferences"]
+    )
+    pref_path = _resolve_state_path(
+        raw_pref, state_root, field_name="memory.user_preferences.path"
+    )
+    if (
+        pref_path
+        and not path_has_symlink_component(pref_path, under_root=state_root)
+        and os.path.isfile(pref_path)
+    ):
+        upm = UserPreferenceMemory(pref_path)
+        snap = upm.snapshot()
+        print(
+            f"  user_preferences summary: enabled={snap['enabled']}, "
+            f"feedback={snap['total_feedback']}, rules={len(snap['notes'])}"
+        )
+    return 0
+
+
+def _cmd_memory_prefer(args) -> int:
+    from photoagent.config_loader import _resolve_state_path, path_has_symlink_component, state_dir
+    from photoagent.sub_agents.memory_config import DEFAULT_MEMORY_FILENAME
+    from photoagent.sub_agents.user_preference_memory import UserPreferenceMemory
+
+    path = _config_path_or_default(args.config)
+    cfg = _load_config_dict(path, light=True)
+    state_root = state_dir()
+    pref_cfg = (cfg.get("memory") or {}).get("user_preferences") or {}
+    raw_pref = (
+        pref_cfg.get("path")
+        if isinstance(pref_cfg, dict) and pref_cfg.get("path")
+        else DEFAULT_MEMORY_FILENAME["user_preferences"]
+    )
+    pref_path = _resolve_state_path(
+        raw_pref, state_root, field_name="memory.user_preferences.path"
+    )
+    if path_has_symlink_component(pref_path, under_root=state_root):
+        print(f"ERROR: refusing to open symlink path: {pref_path}", file=sys.stderr)
+        return 2
+    upm = UserPreferenceMemory(pref_path)
+
+    if args.reset:
+        upm.reset(keep_notes=False)
+        print(f"Reset user preferences at {pref_path}")
+        return 0
+    if args.enable and not args.disable:
+        upm.set_enabled(True)
+        print("User preference learning enabled.")
+        return 0
+    if args.disable and not args.enable:
+        upm.set_enabled(False)
+        print("User preference learning paused.")
+        return 0
+    if args.delete_id:
+        ok = upm.remove_note(args.delete_id)
+        if not ok:
+            print(f"Rule not found: {args.delete_id}", file=sys.stderr)
+            return 1
+        print(f"Removed rule {args.delete_id}")
+        return 0
+    if args.rule:
+        note = upm.add_note(args.rule, scene=args.scene)
+        if note is None:
+            print("Empty rule ignored.", file=sys.stderr)
+            return 1
+        print(f"Added preference rule [{note['id']}] ({note['scene']}): {note['text']}")
+        return 0
+
+    # Default / --list: print current preferences snapshot
+    snap = upm.snapshot()
+    print(f"Preference store: {pref_path}")
+    print(f"Enabled: {snap['enabled']} | Total feedback signals: {snap['total_feedback']}")
+    notes = snap.get("notes") or []
+    if notes:
+        print("Explicit rules:")
+        for n in notes:
+            print(f"  [{n['id']}] ({n['scene']}) {n['text']}")
+    else:
+        print("Explicit rules: (none)")
+    guidance = upm.format_for_planner(scene=args.scene if args.scene != "global" else "general")
+    if guidance:
+        print("\nActive planner guidance:")
+        print(guidance)
     return 0
 
 
@@ -766,6 +901,8 @@ def _dispatch(args, parser) -> int:
             return _cmd_memory_status(args)
         if args.memory_cmd == "clear":
             return _cmd_memory_clear(args)
+        if args.memory_cmd == "prefer":
+            return _cmd_memory_prefer(args)
     if args.cmd == "models":
         if args.models_cmd == "plan":
             return _cmd_models_plan(args)
