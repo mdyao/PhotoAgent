@@ -32,10 +32,6 @@ photo ──► Perceiver (VLM) ──► Planner (MCTS) ──► Executor (too
               └──────────────────────── history / memory ◄───────────────────────┘
 ```
 
-**Looking for Appendix H?** The [prompt catalog](docs/PROMPT_CATALOG.md) contains assembled examples of the
-Perceiver prompts and scene strategies referenced as Appendix H in early preprints.
-See sections 2.1–2.7 for the material requested in [GitHub Issue #5](https://github.com/mdyao/PhotoAgent/issues/5).
-
 ## Release status
 
 - [x] **Core PhotoAgent framework & paper preset** (`perceive → MCTS plan → execute → evaluate → accept/revert`, CLI, Python SDK, FastAPI server, MCP server, Gradio demo)
