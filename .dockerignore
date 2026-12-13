@@ -12,6 +12,11 @@
 !config/**/*.yaml
 !benchmarks/
 !benchmarks/*.py
+!studio/
+!studio/**/*.py
+!studio/static/*
+studio/state/
+studio/data/
 benchmarks/data/
 **/.env*
 **/*.bak

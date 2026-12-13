@@ -49,6 +49,12 @@ def demo_main() -> None:
     _run_extra("demo", "gradio", "photoagent.demo")
 
 
+def studio_main() -> None:
+    from studio.run import main as run_studio
+
+    run_studio()
+
+
 def _build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="photoagent", description="PhotoAgent CLI")
     p.add_argument("-v", "--verbose", action="store_true", help="stream full logs to the console")

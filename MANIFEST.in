@@ -1,2 +1,4 @@
 include LICENSE README.md THIRD_PARTY_NOTICES.md multimodal_config.yaml
 recursive-include config *.yaml
+recursive-include studio/static *.html *.css *.js *.svg
+include studio/README.md

@@ -39,13 +39,15 @@ See sections 2.1–2.7 for the material requested in [GitHub Issue #5](https://g
 ## Release status
 
 - [x] **Core PhotoAgent framework & paper preset** (`perceive → MCTS plan → execute → evaluate → accept/revert`, CLI, Python SDK, FastAPI server, MCP server, Gradio demo)
+- [x] **PhotoAgent Studio — Infinite Canvas workbench** ([`studio/`](studio/README.md), one-command local launch `photoagent-studio`)
 - [x] **Public UGC Reward Model weights** (`Qwen2.5-VL-7B` trained with GRPO: [`Mingde/PhotoAgent-UGC-Reward-7B`](https://huggingface.co/Mingde/PhotoAgent-UGC-Reward-7B))
 - [x] **Prompt & memory catalog** ([`docs/PROMPT_CATALOG.md`](docs/PROMPT_CATALOG.md), Appendix H)
 - [x] **Directory-based benchmark runners** ([`benchmarks/`](benchmarks/): EditBench, EmuEdit, GEdit-Bench, MagicBrush)
 
 ## Contents
 
-- [Quick start (API, no GPU)](#quick-start-api-no-gpu)
+- [PhotoAgent Studio — Infinite Canvas (recommended)](#photoagent-studio--infinite-canvas-recommended)
+- [Quick start (CLI & API, no GPU)](#quick-start-cli--api-no-gpu)
 - [Supported models and APIs](#supported-models-and-apis)
 - [Use from Python, HTTP, or as an MCP tool](#use-from-python-http-or-as-an-mcp-tool)
 - [Paper setting (local models)](#paper-setting-local-models)
@@ -54,7 +56,22 @@ See sections 2.1–2.7 for the material requested in [GitHub Issue #5](https://g
 - [Repository layout](#repository-layout)
 - [Citation](#citation)
 
-## Quick start (API, no GPU)
+## PhotoAgent Studio — Infinite Canvas (recommended)
+
+For interactive photo editing, we recommend starting with **PhotoAgent Studio** ([`studio/`](studio/README.md)) — a local infinite-canvas workbench with **no extra dependencies and no GPU required**:
+
+```bash
+git clone https://github.com/mdyao/PhotoAgent.git && cd PhotoAgent
+pip install -e .
+photoagent-studio --no-auth --open      # opens http://127.0.0.1:8805/#studio
+```
+
+- **Visual multi-round editing tree**: drop in any photo and watch PhotoAgent branch candidate edits into canvas nodes, compare any two nodes with split-view/loupe zoom, re-run from any node, or export the final image.
+- **Built-in Switch Hub (no hand-editing YAML)**: add any combination of OpenAI, Gemini (Nano Banana), Claude, OpenRouter, DashScope (Qwen), Volcengine Ark (Seedream), fal.ai, Pika, or custom OpenAI-compatible relays (OneAPI / NewAPI / LibTV) directly in the browser with custom model names.
+- **Works immediately with zero API keys**: local CPU lossless tools (Lightroom-style color grading, 19 film 3D LUTs, smart crop/horizon leveling, 2× detail upscale, and in-process MCTS CPU proxies) run in `< 0.3s` out of the box.
+- **Private local state**: uploads and SQLite project state default to `~/.cache/photoagent/studio` (`$PHOTOAGENT_STUDIO_HOME`) so your checkout stays clean. For non-loopback access, omit `--no-auth` to require the generated local access token.
+
+## Quick start (CLI & API, no GPU)
 
 ```bash
 git clone https://github.com/mdyao/PhotoAgent.git && cd PhotoAgent
@@ -367,6 +384,7 @@ photoagent/
     evaluation*.py       Evaluator (CLIP, LAION aesthetic, ImageReward, UGC reward, VLM judge)
     memory.py            editing history and tool statistics
   cli.py  service.py  api_server.py  mcp_server.py  doctor.py
+studio/                  PhotoAgent Studio: infinite-canvas workbench + Switch Hub (`photoagent-studio`)
 config/                  presets, editor catalog, gears
 tests/                   unit tests + end-to-end tests against an offline mock API
 ```

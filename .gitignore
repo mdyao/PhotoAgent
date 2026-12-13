@@ -54,3 +54,5 @@ workspace/
 
 scripts/smoke_out/
 scripts/_smoke_synth_input.png
+studio/state/
+studio/data/

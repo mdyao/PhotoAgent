@@ -68,6 +68,7 @@ Repository = "https://github.com/mdyao/PhotoAgent"
 
 [project.scripts]
 photoagent = "photoagent.cli:main"
+photoagent-studio = "photoagent.cli:studio_main"
 photoagent-server = "photoagent.cli:server_main"
 photoagent-mcp = "photoagent.cli:mcp_main"
 photoagent-demo = "photoagent.cli:demo_main"
@@ -77,7 +78,7 @@ package-dir = {"" = "."}
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["photoagent*", "benchmarks"]
+include = ["photoagent*", "benchmarks", "studio*"]
 
 [tool.ruff]
 target-version = "py310"
@@ -85,3 +86,7 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I"]
+
+[tool.ruff.lint.per-file-ignores]
+"studio/*.py" = ["E402", "E501", "E701", "E702", "F401", "I001", "W291", "W293"]
+"studio/research/*.py" = ["E402", "E501", "E701", "E702", "F401", "I001", "W291", "W293"]

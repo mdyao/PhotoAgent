@@ -29,6 +29,13 @@ class _BuildPyWithConfigs(_build_py):
                 target = dest / rel
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(yaml_file, target)
+        src_studio_static = _ROOT / "studio" / "static"
+        if src_studio_static.is_dir():
+            dest_static = Path(self.build_lib) / "studio" / "static"
+            dest_static.mkdir(parents=True, exist_ok=True)
+            for asset in src_studio_static.iterdir():
+                if asset.is_file():
+                    shutil.copy2(asset, dest_static / asset.name)
 
 
 setup(cmdclass={"build_py": _BuildPyWithConfigs})
