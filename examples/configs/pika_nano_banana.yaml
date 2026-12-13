@@ -1,0 +1,12 @@
+# Set PIKA_API_KEY and one VLM key. PIKA_API_BASE overrides the API origin.
+extends: ../../config/presets/api.yaml
+
+editor:
+  custom_models: []
+  exec_editor:
+    enabled_editors: [pika_api, pika_nano_banana_2_1, cv2, geom_crop]
+    fallback_editor: cv2
+
+# Avoid running the API preset's additional editors before the agent loop.
+retouch:
+  holistic_gears: []

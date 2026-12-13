@@ -1,0 +1,2 @@
+# Same as `pip install -e .` (api preset). For local models use `pip install -e ".[local]"`.
+-e .

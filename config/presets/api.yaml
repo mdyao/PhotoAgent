@@ -1,0 +1,134 @@
+# =============================================================================
+# PhotoAgent — API preset (default, the easy-to-use version). No GPU or local model weights required.
+# Differences from the paper setting (--config paper):
+#   * decisions use a pairwise VLM judge (original vs edited) with a faithfulness veto
+#     instead of summing absolute model scores
+#   * gears tuned for everyday photos (config/edit_gears_easy.yaml): strength controls
+#     crop, cleanup and pose allowances
+#
+#   photoagent edit photo.jpg "make it cinematic" -o out.png
+#
+# Needs one vision-language model key (OpenAI / Anthropic / Gemini / OpenRouter /
+# DashScope / ... see photoagent/providers.py). Every image-editing API whose key is
+# set is used; OpenCV/PIL tools (exposure, color, contrast, crop) always work.
+# The paper's local setting is `--config paper`.
+# =============================================================================
+
+extends: ../../multimodal_config.yaml
+
+default_gear: standard
+gears_file: config/edit_gears_easy.yaml
+use_mcts: false
+max_edit_rounds: 2
+serial_beautify_plan: false
+accept_best_effort_on_exhaust: false   # closed loop: keep only edits that improve the score
+
+perceiver:
+  transport: api
+  provider: auto          # or openai | anthropic | gemini | openrouter | dashscope | ollama | vllm ...
+  model_id: null          # null = provider default (PHOTOAGENT_VLM_MODEL overrides)
+  api_key: null
+  api_base: null
+  device: cpu
+  planning_mode: fast
+  planning_temperature: 0.2
+  max_output_tokens: 1024
+
+devices:
+  auto: false
+
+editor:
+  custom_models: env:PHOTOAGENT_CUSTOM_EDIT_MODELS
+  check_local_weights: false
+  require_local_weights: false
+  enable_reference_editors: false
+  treat_noop_as_failure: true
+  simple_editor:
+    enabled_editors: [cv2, geom_crop]
+    fallback_editor: cv2
+  # Editors without a key are skipped automatically.
+  exec_editor:
+    enabled_editors:
+      - fal_qwen_image_edit_2511  # FAL_KEY        (faithful, cheap: preferred for everyday photos)
+      - qwen_image_edit_api   # DASHSCOPE_API_KEY
+      - gpt_image1            # OPENAI_API_KEY
+      - nano_banana           # GEMINI_API_KEY
+      - fal_flux_kontext      # FAL_KEY
+      - fal_qwen_image_edit   # FAL_KEY
+      - flux_kontext_api      # BFL_API_KEY
+      - pika_api              # PIKA_API_KEY
+      - libtv                 # LIBTV_BASE_URL + LIBTV_ACCESS_KEY or LIBTV_API_KEY
+      - seedream              # ARK_API_KEY
+      - cv2
+      - geom_crop
+    fallback_editor: cv2
+
+routing:
+  allow_api: true
+
+planner:
+  enable: false
+
+# Neutral by default. --style auto or a named style opts into color guidance.
+retouch:
+  enable: true
+  use_scene_recipes: false
+  style: none
+  holistic_gears: []
+
+orchestration:
+  use_end_critic_sidecar: false
+
+evaluator:
+  device: cpu
+  # Decisions: a VLM compares ORIGINAL vs EDITED and vetoes unfaithful edits
+  # (invented objects, changed people, artifacts). The absolute VLM aesthetic score is
+  # computed once per accepted image as the baseline the improvements are added to.
+  decision: pairwise
+  pairwise_scale: 0.1
+  pairwise_judge: {provider: auto}
+  use_clip: false
+  use_aesthetic: true
+  aesthetic_backend: vlm
+  aesthetic_vlm: {provider: auto}
+  use_imagereward: false
+  use_brisque: false
+  weights:
+    clip: 0.0
+    aesthetic: 1.0
+    imagereward: 0.0
+    brisque: 0.0
+    ugc: 0.0
+    instruction: 0.0
+    resnet_identity: 0.0
+    arcface: 0.0
+    realism: 0.0
+    preference: 0.0
+    style_consistency: 0.0
+  min_improvement:
+    overall: 0.01          # needs at least a "slightly better" pairwise verdict
+    overall_margin: 0.0
+    clip: null
+    aesthetic: null
+    brisque: null
+    resnet_identity: null
+  ugc:
+    enabled: false
+  realism: {enable: false}
+  preference: {enable: false}
+  style_consistency: {enable: false}
+  pairwise:
+    judge_vote_weight: 0.0
+    enable: false
+  simple_evaluator:
+    device: cpu
+    use_clip: false
+    use_aesthetic: true
+    aesthetic_backend: vlm
+    aesthetic_vlm: {provider: auto}
+    use_imagereward: false
+    use_brisque: false
+    ugc: {enabled: false}
+
+memory:
+  preset: minimal

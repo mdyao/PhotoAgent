@@ -1,0 +1,17 @@
+# Example: fully local perceiver via Ollama (`ollama pull qwen2.5vl:7b`), editing with the
+# built-in OpenCV/PIL tools only. No API key needed.
+#   photoagent edit photo.jpg -o out.png --config examples/configs/local_ollama.yaml
+extends: ../../config/presets/api.yaml
+
+perceiver: {provider: ollama, model_id: "qwen2.5vl:7b"}
+evaluator:
+  aesthetic_vlm: {provider: ollama, model: "qwen2.5vl:7b"}
+  pairwise_judge: {provider: ollama, model: "qwen2.5vl:7b"}
+editor:
+  custom_models: []
+  exec_editor:
+    enabled_editors: [cv2, geom_crop]
+    fallback_editor: cv2
+
+retouch:
+  holistic_gears: []

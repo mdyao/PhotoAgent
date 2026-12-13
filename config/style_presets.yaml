@@ -1,0 +1,211 @@
+# ============================================================================
+# PhotoAgent style presets
+# Each preset has:
+#   display_name  - display name
+#   description   - style description
+#   style_prompt  - style instruction passed to the editing model (English)
+#   system_hint   - hint for the VLM perceiver (Chinese; steers it toward the style)
+#   recommended_editor - recommended editor
+#   max_edit_rounds    - recommended rounds (1 is usually enough for styles)
+# ============================================================================
+
+presets:
+
+  # ── Film stocks ───────────────────────────────────────────────────────────
+
+  fuji_provia:
+    display_name: "Fujifilm PROVIA (vivid, clear)"
+    description: "Fujifilm PROVIA/100F slide film: high saturation, cool and clean greens and blues, soft highlights without clipping, detailed shadows. Good for landscapes and everyday scenes."
+    style_prompt: >
+      Apply Fujifilm PROVIA/100F slide film look: boost color saturation moderately,
+      make greens vivid and slightly cool-toned, blues deep and clean, skin tones
+      natural with slight warmth, highlights soft and never blown out, shadows retain
+      detail with slight purple tint, add very subtle film grain, gentle S-curve contrast.
+      Keep the overall feel crisp and transparent.
+    system_hint: "目标风格：富士PROVIA正片。请以色彩还原准确、层次丰富、轻微颗粒感为改进方向。"
+    recommended_editor: gemini_pro
+    max_edit_rounds: 1
+
+  fuji_velvia:
+    display_name: "Fujifilm VELVIA (rich, saturated)"
+    description: "Fujifilm Velvia/50 slide film: very high saturation, deep shadows, vivid reds/oranges/greens, high contrast, film grain. Best for sunsets and nature."
+    style_prompt: >
+      Apply Fujifilm Velvia/50 slide film look: dramatically boost saturation especially
+      reds, oranges, yellows and greens, deepen shadows to near black, make highlights
+      slightly warm and golden, increase global contrast significantly, add visible film
+      grain texture, shift colors toward warm tones in highlights and cool in shadows.
+      The result should feel intense, punchy and cinematic.
+    system_hint: "目标风格：富士VELVIA反转片。请以高饱和、强反差、浓郁色彩为改进方向。"
+    recommended_editor: gemini_pro
+    max_edit_rounds: 1
+
+  fuji_classic_chrome:
+    display_name: "Fujifilm Classic Chrome (faded, cinematic)"
+    description: "Fujifilm X-series Classic Chrome simulation: low saturation, green-blue shadows, orange/brown midtones, nostalgic 1970s documentary feel."
+    style_prompt: >
+      Apply Fujifilm Classic Chrome film simulation: reduce overall saturation to about
+      60% of original, shift shadows toward cool green-blue, shift highlights toward
+      warm orange-brown, reduce red saturation while keeping orange tones, apply
+      a gentle faded look with lifted blacks, add slight haze in highlights, subtle
+      film grain, matte finish with reduced contrast. Result should feel like a 1970s
+      documentary photograph.
+    system_hint: "目标风格：富士Classic Chrome。请以低饱和、褪色、电影感为改进方向。"
+    recommended_editor: gemini_pro
+    max_edit_rounds: 1
+
+  # ── Photographers ─────────────────────────────────────────────────────────
+
+  ansel_adams:
+    display_name: "Ansel Adams (B&W Zone System)"
+    description: "Ansel Adams Zone System B&W: wide dynamic range, full tonal range from Zone I to IX, sharp detail, deep shadows, bright highlights, dramatic skies."
+    style_prompt: >
+      Convert to black and white in the style of Ansel Adams Zone System photography:
+      map tones to full 10-zone range from pure black to pure white, preserve maximum
+      shadow detail while keeping deep rich blacks, create luminous glowing highlights
+      without burning out, enhance local contrast and mid-tone separation, make sky
+      dramatically dark with cloud detail, sharpen fine textures (rock, bark, fabric),
+      add a slight cool silver-tone finish. The result should feel majestic and archival.
+    system_hint: "目标风格：安塞尔·亚当斯黑白区域曝光系统。请以转为黑白、宽动态范围、层次丰富为改进方向。"
+    recommended_editor: gemini_pro
+    max_edit_rounds: 1
+
+  vivian_maier:
+    display_name: "Vivian Maier (street documentary)"
+    description: "Vivian Maier street photography: square-format feel, high-contrast B&W or slightly faded color, strong light and shadow, grain, documentary feel."
+    style_prompt: >
+      Apply Vivian Maier street photography style: convert to high-contrast black and
+      white or very desaturated color (keep some color if the scene has meaningful color
+      elements), emphasize strong geometric shadows, make sunlit areas bright and shadowed
+      areas very dark, add prominent film grain for analog texture, slightly increase
+      sharpness for documentary feel, apply square-crop compositional sensibility (if
+      possible crop to square or reinforce center composition), cool neutral tones.
+    system_hint: "目标风格：薇薇安·迈尔街头纪实黑白。请以高反差黑白、胶片颗粒、纪实感为改进方向。"
+    recommended_editor: gemini_pro
+    max_edit_rounds: 1
+
+  saul_leiter:
+    display_name: "Saul Leiter (poetic color)"
+    description: "Saul Leiter color street photography: dreamy framing through glass or partial occlusion, soft-focus foreground, vivid but gentle color, hazy and poetic, warm-dominated."
+    style_prompt: >
+      Apply Saul Leiter's painterly color photography style: add soft ethereal glow
+      to highlights, make colors vivid yet harmonious in a painterly way (not garish),
+      shift overall tone to warm amber-pink, add slight soft focus or dreamy blur to
+      less critical areas while keeping the subject sharp, reduce harsh contrast to
+      create a gentle luminous quality, add slight color bleeding at edges, result
+      should feel like an impressionist painting captured in a photograph.
+    system_hint: "目标风格：索尔·莱特诗意彩色。请以暖色调、柔焦光晕、绘画感为改进方向。"
+    recommended_editor: gemini_pro
+    max_edit_rounds: 1
+
+  henri_cartier_bresson:
+    display_name: "Cartier-Bresson (decisive moment)"
+    description: "Henri Cartier-Bresson's decisive moment: high-contrast B&W, small Leica look, visible grain, rigorous yet natural composition, documentary strength."
+    style_prompt: >
+      Apply Henri Cartier-Bresson decisive moment style: strong high-contrast black
+      and white, rich deep blacks with detailed shadow gradation, Leica-style fine
+      grain throughout, emphasize geometric composition elements (lines, curves,
+      diagonals), heighten the sense of captured movement and spontaneity, ensure
+      subject is sharply rendered against the background, classic photojournalism
+      tonal range.
+    system_hint: "目标风格：卡蒂埃-布列松决定性瞬间黑白。请以高反差黑白、锐利构图、Leica颗粒感为改进方向。"
+    recommended_editor: gemini_pro
+    max_edit_rounds: 1
+
+  # ── Eras ──────────────────────────────────────────────────────────────────
+
+  vintage_70s:
+    display_name: "1970s vintage (warm Kodachrome)"
+    description: "1970s Kodachrome film: warm orange-yellow cast, slight fading, slightly blown highlights, medium grain, warm but not oversaturated, aged look."
+    style_prompt: >
+      Apply 1970s Kodachrome film look: warm orange-yellow color cast throughout,
+      lift blacks to create faded vintage feel, slightly overexpose highlights for
+      that period-accurate blown-out look, reduce blue saturation while boosting
+      reds and oranges, add medium film grain, slight vignette at corners, lower
+      overall contrast slightly, give a nostalgic sun-faded quality. Colors should
+      feel warm, slightly muddy, and authentically aged.
+    system_hint: "目标风格：1970年代柯达克罗姆胶片。请以橙黄暖调、轻微褪色、颗粒感为改进方向。"
+    recommended_editor: gemini_pro
+    max_edit_rounds: 1
+
+  vintage_polaroid:
+    display_name: "Polaroid instant (faded, square)"
+    description: "Polaroid instant photo: uneven fading, bluish shadows, yellowish midtones, strong vignette, scanned texture, casual feel."
+    style_prompt: >
+      Apply authentic Polaroid instant photo look: add warm yellowish tint to midtones
+      with slightly blue-green shadows, create uneven color fading especially toward
+      corners, add heavy dark vignette as if from Polaroid frame, slightly soften
+      overall sharpness as if through vintage plastic optics, add subtle horizontal
+      banding artifact, lift blacks significantly for characteristic faded look, slight
+      color bleed and halation around bright areas. Result should feel personal and imperfect.
+    system_hint: "目标风格：宝丽来即拍照片。请以不均匀褪色、暗角、偏色为改进方向。"
+    recommended_editor: gemini_pro
+    max_edit_rounds: 1
+
+  vintage_daguerreotype:
+    display_name: "Daguerreotype (19th century)"
+    description: "19th-century daguerreotype: sepia tones, metallic glowing highlights, rich detail with an overall silver/bronze tint, antique historical feel."
+    style_prompt: >
+      Apply daguerreotype / wet plate collodion historical photograph look: convert
+      to warm sepia-silver monochrome with slight metallic sheen, make bright highlights
+      silvery-white and luminous, shadows rich brown-black, add subtle halation around
+      light sources, slightly uneven exposure at edges, overall tonality of oxidized
+      silver plate, add very fine uniform noise as if from chemical grain, result should
+      feel like an 1850s museum portrait.
+    system_hint: "目标风格：19世纪银版照相。请以棕褐金属色调、历史感为改进方向。"
+    recommended_editor: gemini_pro
+    max_edit_rounds: 1
+
+  # ── Contemporary ──────────────────────────────────────────────────────────
+
+  world_press_photo:
+    display_name: "World Press Photo (hard-hitting news)"
+    description: "World Press Photo award style: high contrast, deep shadows, desaturated but keeps key colors, dramatic light, emotional impact, cool tones."
+    style_prompt: >
+      Apply World Press Photo award-winning photojournalism style: increase contrast
+      significantly with crushed blacks, desaturate colors to about 40% of original
+      while preserving meaningful colors (blood red, flag colors, emotional accents),
+      cool overall color temperature, enhance dramatic lighting by deepening shadows
+      and making light sources more pronounced, add slight silver-halide grain for
+      analog news feel, sharpen subject details while keeping background secondary,
+      result should feel urgent, raw, and emotionally powerful.
+    system_hint: "目标风格：世界新闻摄影奖。请以高反差、去饱和、冷调、情感冲击力为改进方向。"
+    recommended_editor: gemini_pro
+    max_edit_rounds: 1
+
+  national_geographic:
+    display_name: "National Geographic (rich, natural color)"
+    description: "National Geographic signature style: accurate rich color, natural and true, high detail, moderate saturation, beautiful light, professional outdoor look."
+    style_prompt: >
+      Apply National Geographic photography style: natural accurate colors with
+      slightly boosted saturation in natural hues (sky blue, foliage green, earth
+      tones), excellent shadow detail retention, sharp throughout the frame, warm
+      directional light feel (golden hour quality even if midday), vibrant but not
+      oversaturated, maximize texture and detail in all tonal ranges, clean and
+      professional finish that feels both journalistic and beautiful.
+    system_hint: "目标风格：国家地理自然摄影。请以色彩准确丰富、高细节、自然光感为改进方向。"
+    recommended_editor: gemini_pro
+    max_edit_rounds: 1
+
+  cinematic_teal_orange:
+    display_name: "Hollywood cinematic (teal & orange)"
+    description: "Hollywood teal & orange grade: teal shadows, orange highlights and skin, high contrast, widescreen feel, strong complementary colors."
+    style_prompt: >
+      Apply Hollywood cinematic teal and orange color grading: push shadows and
+      midtones toward cool teal-cyan, shift highlights and skin tones toward warm
+      orange, increase contrast with lifted blacks (cinematic matte look), enhance
+      the complementary color tension between teal shadows and orange subjects,
+      add slight bloom on bright areas, horizontal letterbox vignette suggestion,
+      overall feel of a major studio blockbuster color grade.
+    system_hint: "目标风格：好莱坞电影Teal&Orange调色。请以蓝绿阴影、橙色高光、电影感为改进方向。"
+    recommended_editor: gemini_pro
+    max_edit_rounds: 1
+
+  # ── Special ───────────────────────────────────────────────────────────────
+
+  auto_enhance:
+    display_name: "Auto enhance (automatic analysis)"
+    description: "No fixed style: the VLM analyzes the image's quality issues and fixes them. Use when unsure which style you want."
+    style_prompt: ""
+    system_hint: ""
+    recommended_editor: flux
+    max_edit_rounds: 2

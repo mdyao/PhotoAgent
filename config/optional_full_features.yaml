@@ -1,0 +1,43 @@
+# Optional full-feature config snippet — copy/merge into multimodal_config.yaml.
+# Requires the matching API keys (.env.local) and enough GPU memory.
+#
+# For memory presets see the memory.preset in multimodal_config.yaml, or:
+#   photoagent memory status
+#   photoagent edit ... --memory-preset minimal
+
+character_bible:
+  enable: true
+  project_id: default
+
+orchestration:
+  use_pipeline_for_strategy: false   # set to true if needed
+  use_end_critic_sidecar: true
+
+# Preferred for text/poster edits (needs a Gemini / OpenAI key)
+routing:
+  text_edit_preferred: [gemini_pro, gpt_image2, flux2]
+
+evaluator:
+  pairwise:
+    enable: true
+    judge_vote_weight: 0.35
+
+memory:
+  preset: full
+  episodic:
+    vector:
+      enable: true
+
+planner:
+  enable: true
+  provider: auto
+  model: null
+  llm_model: null
+  api_key: null
+  api_base: null
+  base_url: null
+  enable_strategy: true
+  test_time_compute_scaling: true
+
+reflexion:
+  enable: true

@@ -1,0 +1,41 @@
+cff-version: 1.2.0
+message: "If you use PhotoAgent, please cite the paper."
+title: "PhotoAgent"
+version: "0.2.0"
+repository-code: "https://github.com/mdyao/PhotoAgent"
+url: "https://mdyao.github.io/PhotoAgent/"
+license: MIT
+authors:
+  - family-names: Yao
+    given-names: Mingde
+  - family-names: You
+    given-names: Zhiyuan
+  - family-names: Tam
+    given-names: King Man
+  - family-names: Wang
+    given-names: Menglu
+  - family-names: Xue
+    given-names: Tianfan
+preferred-citation:
+  type: conference-paper
+  title: "PhotoAgent: Exploratory Visual Aesthetic Planning with Large Vision Models"
+  collection-title: "Proceedings of the 43rd International Conference on Machine Learning"
+  conference:
+    name: "International Conference on Machine Learning (ICML 2026)"
+  notes: "ICML 2026 (Oral). arXiv:2602.22809"
+  url: "https://proceedings.mlr.press/v306/yao26r.html"
+  volume: 306
+  start: 147757
+  end: 147787
+  year: 2026
+  authors:
+    - family-names: Yao
+      given-names: Mingde
+    - family-names: You
+      given-names: Zhiyuan
+    - family-names: Tam
+      given-names: King Man
+    - family-names: Wang
+      given-names: Menglu
+    - family-names: Xue
+      given-names: Tianfan

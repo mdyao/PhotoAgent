@@ -1,0 +1,171 @@
+# =============================================================================
+# PhotoAgent — paper setting (arXiv:2602.22809), as an overlay on multimodal_config.yaml
+#
+#   photoagent edit input.png -o out.png --config paper
+#
+# Paper -> this file:
+#   Perceiver   Qwen3-VL-8B-Instruct, temperature 0.7 / top-p 0.8 / 1024 tokens (Sec. 4.1)
+#   Planner     MCTS, depth 3, 20 simulations per round, 3 rounds, no early stop (App. C)
+#   Tools       OpenCV/PIL global ops + crop, FLUX.1 Kontext [dev], Step1X-Edit (Sec. 3.3)
+#   Evaluator   (1.0 CLIP + 2.0 LAION-aesthetic + 2.0 ImageReward + 0.8 UGC) / 5.8 (App. C)
+#   Accept      keep the best of top-K only if it improves the score, else revert
+# =============================================================================
+
+extends: ../../multimodal_config.yaml
+
+default_gear: none        # autonomous: no user instruction, as in the paper
+max_edit_rounds: 3
+accept_best_effort_on_exhaust: false
+use_mcts: true
+use_simulation: true
+eval_repeat: 1
+topk_simulation: 2
+topk_mcts: 2
+max_parallel_edits: 1
+
+search:
+  # Paper default: depth 3, up to 20 simulations per round (App. C / Table 5)
+  max_simulations: 20
+  exploration_weight: 1.8   # UCT constant (not stated in the paper)
+  max_depth: 3
+  enable_early_stopping: false
+  enable_dynamic_params: false
+  simulation_scale: 0.5     # simulate at 1/2 resolution (App. A)
+
+perceiver:
+  transport: local
+  backend: qwen3_vl
+  model_id: "Qwen/Qwen3-VL-8B-Instruct"
+  max_output_tokens: 1024
+  temperature: 0.7
+  planning_temperature: 0.7
+  planning_temperature_cap: 1.0   # default code caps planning at 0.5
+  prefer_rule_split: false
+  max_candidate_actions: 6
+  device: "auto:perceiver"
+
+editor:
+  check_local_weights: true
+  treat_noop_as_failure: true
+  use_dual_tool_selection: false
+
+  # Paper tools. FLUX.1 Kontext is available in both pools.
+  simple_editor:
+    enabled_editors: [cv2, geom_crop, flux]
+    fallback_editor: cv2
+
+  exec_editor:
+    enabled_editors: [flux, step1x, cv2, geom_crop]
+    fallback_editor: flux
+  # Refuse to run (instead of silently skipping) when a paper tool cannot be loaded.
+  required_editors: [flux, step1x]
+
+routing:
+  mode: balanced
+  fallback_model: flux
+  allow_api: false
+  max_route_attempts: 5
+  text_edit_preferred: [flux, step1x]
+
+orchestration:
+  use_edit_graph: false
+  use_cascade_cache: false
+  use_multi_agent_helpers: false
+  use_pipeline_for_strategy: false
+  use_end_critic_sidecar: false
+  max_reflexion_rounds: 0
+
+planner:
+  enable: false
+
+reflexion:
+  enable: false
+
+evaluator:
+  use_action_as_reference: false  # hold reference constant across initial/MCTS/execute/final
+  # Release acceptance threshold: require an overall gain greater than 0.0025.
+  min_improvement:
+    overall: 0.0025
+    overall_margin: 0.0
+    clip: null
+    aesthetic: null
+    brisque: null
+    resnet_identity: null
+  # App. C: (1.0 CLIP + 2.0 aesthetic + 2.0 ImageReward + 0.8 UGC) / 5.8
+  weights: &paper_weights
+    clip: 1.0
+    aesthetic: 2.0
+    imagereward: 2.0
+    ugc: 0.8
+    brisque: 0.0
+    instruction: 0.0
+    resnet_identity: 0.0
+    arcface: 0.0
+    realism: 0.0
+    preference: 0.0
+    style_consistency: 0.0
+  # MCTS rollouts are scored with the same evaluator as the final decision.
+  simple_evaluator:
+    type: combined
+    device: auto:evaluator
+    weights: *paper_weights
+    use_clip: true
+    use_aesthetic: true
+    use_imagereward: true
+    use_brisque: false
+    pairwise: {enable: false}
+    ugc:
+      type: local
+      enabled: true
+      strict: true
+      model_path: env:PHOTOAGENT_UGC_MODEL_PATH
+      max_size: 512
+      max_new_tokens: 32
+  use_clip: true
+  use_aesthetic: true
+  use_imagereward: true
+  use_brisque: true   # reported as a metric only (weight 0)
+  realism:
+    enable: false
+  preference:
+    enable: false
+  style_consistency:
+    enable: false
+  pairwise:
+    judge_vote_weight: 0.0
+    enable: false
+  ugc:
+    type: local
+    enabled: true
+    strict: true
+    # UGC-Edit GRPO reward model (Qwen2.5-VL); set PHOTOAGENT_UGC_MODEL_PATH
+    model_path: env:PHOTOAGENT_UGC_MODEL_PATH
+    max_size: 512
+    max_new_tokens: 32
+    # Both evaluators use greedy decoding in this release.
+
+memory:
+  # Paths are relative to PHOTOAGENT_HOME; use a fresh directory per evaluation run.
+  max_history_rounds: -1
+  visual_reflection:
+    enable: true
+    max_images: 3
+  task:
+    enable: true
+    strategy_path: strategy_library.json
+  episodic:
+    enable: false
+  editor:
+    enable: true
+    path: editor_memory.json
+  archetype:
+    enable: false
+  model_performance:
+    enable: true
+    path: model_performance_memory.json
+
+character_bible:
+  enable: false
+
+observability:
+  tracker: noop

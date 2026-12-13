@@ -1,0 +1,76 @@
+# Gears for the default `api` preset: rescue casual phone snapshots into photos a
+# professional photographer / retoucher would be proud of (Xiaohongshu, Instagram, X,
+# photo contests). Same philosophy as the lab gears (config/edit_gears.yaml):
+#   light < standard (clutter -> composition -> light) < vivid (secondary content may be
+#   removed/replaced, light changes visibly) < bold (full redo: livelier pose, props,
+#   cinematic light). Subject identity and time of day are always locked.
+# Scene-specific know-how is added from config/scene_recipes.yaml, color style from
+# config/xhs_styles.yaml.
+
+default: standard
+
+gears:
+  light:
+    display_name: "Light"
+    description: "Fix the basics: exposure, white balance, color, level horizon / verticals, tidy edges."
+    user_prompt: >
+      Fix the basics like a careful photographer: correct exposure and white balance,
+      recover highlights and lift shadows, natural pleasing color, straighten a tilted
+      horizon or leaning verticals, and crop away messy edges or tiny distractions at the
+      borders. Keep the content, the people and the time of day as they are.
+    perceiver_hint: "Basics only: exposure, white balance, color, straighten, tidy edges. No content changes."
+    max_edit_rounds: 2
+
+  standard:
+    display_name: "Standard"
+    description: "Professional retouch: clutter first, then composition, then light and color."
+    user_prompt: >
+      Retouch this snapshot like a professional photographer, in this order: (1) remove
+      clutter and distractions (passersby and photobombers, trash, wires, poles or signs
+      behind the subject, stray objects); (2) fix the composition (subject on a strong
+      position such as the rule of thirds, level horizon, straight verticals, good
+      headroom, never crop people at the joints, a clean 3:4 or 4:5 frame); (3) light and
+      color in a style that suits the scene, with a gentle retouch of the main subject.
+      Keep the main subject the same person, in the same place and at the same time of day.
+    perceiver_hint: >
+      Order: remove clutter/passersby first, then composition (crop/straighten), then light
+      and color. Subject identity, place and time of day locked.
+    fallback_gear: light
+    max_edit_rounds: 3
+
+  vivid:
+    display_name: "Vivid"
+    description: "One step above standard: secondary content may be removed or replaced, light visibly improved; still the same photo."
+    user_prompt: >
+      Make a strong, professional improvement one step above a standard retouch. Keep
+      the creator's intent: the same main subject, place, time of day and story.
+      Secondary content MAY change: remove or replace clutter, parked cars, traffic cones,
+      crowds and passersby, a dull or blown-out sky, messy backgrounds. Light can change
+      visibly: flattering directional light on the subject, glow, depth, a cleaner and
+      slightly blurred background for people. Recompose for impact.
+    perceiver_hint: >
+      Vivid: clean or replace secondary content first (people in the background, cars,
+      sky), then recompose, then stronger light. Never change the main subject's face.
+    fallback_gear: standard
+    max_edit_rounds: 3
+
+  bold:
+    display_name: "Bold"
+    description: "Full redo like a professional shoot: livelier pose, added props, cinematic light. Identity and time of day locked."
+    user_prompt: >
+      Make a bold, clearly visible professional redo, as if the photo were re-shot by a
+      top photographer, while keeping the creator's intent: the same main subject
+      identity, place, time of day and story. Secondary content SHOULD change: remove or
+      repaint clutter, cars, cones and passersby; treat or replace an empty or dull sky.
+      If a person is the main subject, their pose may become more natural and flattering
+      (better posture, relaxed hands, a livelier stance) while keeping the same face and
+      the same camera-facing direction. You may ADD fitting non-human elements (petals,
+      birds, foliage in the foreground, light rays, bokeh) but never new people.
+      Cinematic light that keeps the same hour. Bold recomposition.
+    perceiver_hint: >
+      Bold: first remove clutter/passersby or improve the subject's pose or add a non-human
+      prop; then recompose and cinematic light. Never invent people, never change the face
+      or the time of day.
+    allow_pose: true
+    fallback_gear: vivid
+    max_edit_rounds: 4

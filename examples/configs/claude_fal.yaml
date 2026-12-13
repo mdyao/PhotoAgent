@@ -1,0 +1,19 @@
+# Example custom config: Claude as the perceiver/judge, fal.ai Qwen-Image-Edit as the
+# generative editor, plus the built-in OpenCV/PIL tools.
+#   photoagent edit photo.jpg -o out.png --config examples/configs/claude_fal.yaml
+extends: ../../config/presets/api.yaml
+
+perceiver:
+  provider: anthropic           # needs ANTHROPIC_API_KEY
+evaluator:
+  aesthetic_vlm: {provider: anthropic}
+  pairwise_judge: {provider: anthropic}
+
+editor:
+  custom_models: []
+  exec_editor:
+    enabled_editors: [fal_qwen_image_edit, cv2, geom_crop]   # needs FAL_KEY
+    fallback_editor: cv2
+
+retouch:
+  holistic_gears: []

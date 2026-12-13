@@ -1,0 +1,24 @@
+# Everything through ONE OpenAI-compatible gateway (OneAPI / NewAPI / a company proxy):
+#   .env:  OPENAI_API_BASE=https://<host>:<port>/v1
+#          OPENAI_API_KEY=<token>
+#   photoagent edit photo.jpg -o out.png --config examples/configs/openai_gateway.yaml
+# Change the model names below to what your gateway serves. Prefer non-thinking chat
+# models for planning/scoring (faster; thinking variants can return empty replies).
+extends: ../../config/presets/api.yaml
+
+perceiver:
+  provider: openai_compat
+  model_id: gemini-3.5-flash-lite
+evaluator:
+  aesthetic_vlm: {provider: openai_compat, model: gemini-3.5-flash-lite}
+  pairwise_judge: {provider: openai_compat, model: gemini-3.5-flash-lite}
+
+editor:
+  custom_models: []
+  exec_editor:
+    # Faithful + fast first; the router falls back down the list on failure.
+    enabled_editors: [gateway_qwen_image_edit, gateway_nano_banana, gateway_qwen_image_2, gateway_gpt_image2, cv2, geom_crop]
+    fallback_editor: cv2
+
+retouch:
+  holistic_editors: [gateway_gpt_image2, gateway_seedream, gateway_qwen_image_2_pro]

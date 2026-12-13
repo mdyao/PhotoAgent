@@ -1,0 +1,75 @@
+# What a professional photographer / retoucher does for each kind of everyday photo.
+# `retouch.choose_style` asks the VLM for the scene; the matching `prompt` is appended to
+# the gear instruction (with the color style from xhs_styles.yaml).
+
+scenes:
+  person_street:
+    label: "人物街拍 Street portrait"
+    prompt: >
+      Street-portrait know-how: full body or three-quarter framing with feet included or
+      a crop at mid-thigh, never at knees, ankles or wrists; place the person on a third
+      line with space in the direction they face; a slightly lower viewpoint and gentle
+      vertical elongation for longer legs; nothing growing out of the head (poles, signs,
+      trees); remove passersby, bins, cars and clutter behind them; straighten building
+      verticals; soften the background; flattering light on the face; clean, fashionable
+      color.
+  portrait_closeup:
+    label: "人像特写 Close-up portrait"
+    prompt: >
+      Portrait know-how: sharp eyes with catchlights, even soft light on the face, natural
+      skin retouch that keeps texture (remove blemishes and shine, reduce dark circles),
+      tidy flyaway hair, clean or softly blurred background, comfortable headroom, no
+      awkward crop at the chin or neck.
+  group_people:
+    label: "合影 Group photo"
+    prompt: >
+      Group-photo know-how: every face well lit and in focus, consistent skin tones, remove
+      strangers and photobombers, balanced framing with nobody cut off, level horizon,
+      clean background.
+  food:
+    label: "美食 Food"
+    prompt: >
+      Food-photography know-how: make the dish the hero: clean the table (remove phones,
+      napkins, receipts, wrappers, stray chopsticks and crumbs), a clean overhead or 45°
+      look with the plate well placed, warm appetizing white balance, rich saturation in
+      the food but not the background, glossy highlights on sauces and fresh ingredients,
+      shallow depth of field, a hint of steam for hot dishes.
+  travel_landmark:
+    label: "旅行打卡 Travel / landmark"
+    prompt: >
+      Travel-photo know-how: remove tourists, crowds and barriers that are not the
+      subject, correct leaning verticals, place the landmark and any person on strong
+      positions, clean blue or golden sky that matches the time of day, clear and crisp
+      details.
+  landscape:
+    label: "风景 Landscape"
+    prompt: >
+      Landscape know-how: level horizon, remove power lines and distracting objects, give
+      the frame a foreground interest and depth, dehaze, balanced sky and land exposure,
+      rich natural color.
+  night:
+    label: "夜景 Night"
+    prompt: >
+      Night-photo know-how: clean noise, deep blue shadows instead of grey, glowing but not
+      blown-out lights, remove harsh glare and clutter, keep it a night scene.
+  indoor:
+    label: "室内 Indoor"
+    prompt: >
+      Indoor know-how: fix mixed or yellow lighting to clean white balance, brighten
+      evenly, declutter surfaces and floors, straighten walls and verticals, cozy inviting
+      atmosphere.
+  pet:
+    label: "宠物 Pet"
+    prompt: >
+      Pet-photo know-how: sharp expressive eyes, fur detail, clean background without
+      clutter, eye-level feeling, warm pleasant light.
+  product:
+    label: "物品 Product / still life"
+    prompt: >
+      Still-life know-how: clean simple background, remove dust and fingerprints, neat
+      reflections, centered or rule-of-thirds placement, crisp detail.
+  other:
+    label: "其他 Other"
+    prompt: >
+      General know-how: clear subject, clean background, strong composition, pleasing
+      light and color.

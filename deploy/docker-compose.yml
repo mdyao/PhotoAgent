@@ -1,0 +1,13 @@
+services:
+  photoagent:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: photoagent:latest
+    volumes:
+      - ../:/workspace
+      - photoagent-cache:/cache
+    command: ["--help"]
+
+volumes:
+  photoagent-cache:

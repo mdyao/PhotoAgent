@@ -1,0 +1,18 @@
+# Memory presets for use in multimodal_config.yaml.
+# See photoagent/sub_agents/memory_config.py for memory.preset options.
+
+# Short-term memory only — for a fresh clone, CI, or no local JSON accumulation
+minimal: &minimal
+  preset: minimal
+
+# Disable all memory
+"off": &off
+  preset: "off"
+
+# Long-term learning (default dev preset; reads/writes archetypes and injects them into planning)
+learning: &learning
+  preset: learning
+
+# Everything on (same as learning; kept as a compatibility name)
+full: &full
+  preset: full

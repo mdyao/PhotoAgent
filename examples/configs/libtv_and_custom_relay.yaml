@@ -1,0 +1,19 @@
+# Set LIBTV_BASE_URL (including /v1) and LIBTV_ACCESS_KEY or LIBTV_API_KEY.
+# Set a VLM key or choose a chat model served by LibTV with PHOTOAGENT_VLM_MODEL.
+extends: ../../config/presets/api.yaml
+
+editor:
+  # Shared settings for the three additional OpenAI-compatible editors.
+  custom_models: [nano-banana-3, gpt-image-2.6-flare, flux-kontext-pro]
+  custom_edit:
+    provider: openai_compat
+    base_url: env:PHOTOAGENT_CUSTOM_EDIT_BASE_URL
+    api_key: env:PHOTOAGENT_CUSTOM_EDIT_API_KEY
+    use_chat_completions: false
+  exec_editor:
+    enabled_editors: [libtv, cv2, geom_crop]
+    fallback_editor: cv2
+
+# Use only the execution pool above.
+retouch:
+  holistic_gears: []

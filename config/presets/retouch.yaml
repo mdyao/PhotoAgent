@@ -1,0 +1,9 @@
+# Opt in to editorial/social-photo scene recipes, automatic style, and holistic editing.
+extends: api.yaml
+
+retouch:
+  enable: true
+  use_scene_recipes: true
+  style: auto
+  holistic_gears: [standard, vivid, bold]
+  holistic_editors: [gpt_image1, nano_banana, fal_seedream_4_5, fal_qwen_image_edit_2511, seedream, qwen_image_edit_api]

@@ -1,0 +1,44 @@
+# Optional color / mood styles for editorial / social-photo retouching. `--style auto` lets the
+# VLM pick one per photo; `--style <name>` forces one. Each `prompt` is appended to the
+# gear instruction.
+
+styles:
+  fresh_japanese:
+    label: "清新日系 Fresh Japanese"
+    when: "daytime everyday scenes, streets, cafes, plants, casual portraits"
+    prompt: >
+      Color style: fresh Japanese look — bright and airy exposure, lifted soft shadows,
+      low contrast, slightly cool clean whites, gentle cyan-green tint in greens, soft
+      pastel colors, clean and calm.
+  warm_film:
+    label: "暖调胶片 Warm film"
+    when: "autumn, golden hour, travel memories, old streets, nostalgic moments"
+    prompt: >
+      Color style: warm film look — warm golden tones, rich amber highlights, slightly
+      faded blacks, gentle film grain feel, nostalgic and cozy, natural skin tones.
+  clear_blue:
+    label: "通透蓝天 Clear blue sky"
+    when: "landscapes, architecture, outdoor travel spots, hazy or dull daytime skies"
+    prompt: >
+      Color style: crisp and clear — haze removed, deep clean blue sky with soft white
+      clouds, vivid but natural colors, high clarity and sharp detail, bright sunlight.
+  moody_night:
+    label: "氛围夜景 Moody night"
+    when: "night streets, city lights, blue hour, night markets, neon"
+    prompt: >
+      Color style: atmospheric night — rich deep blue night tones, glowing warm street
+      and shop lights, soft halos around lights, clean dark shadows without noise,
+      cinematic city-night mood.
+  soft_portrait:
+    label: "柔光人像 Soft portrait"
+    when: "selfies, close-up portraits, people as the main subject"
+    prompt: >
+      Color style: soft flattering portrait — bright clean skin, gentle glow on the face,
+      smooth creamy background, soft warm-neutral tones, catchlights in the eyes,
+      magazine portrait quality.
+  cinematic:
+    label: "电影感 Cinematic"
+    when: "sunsets, silhouettes, dramatic scenes, seaside, travel moments with strong light"
+    prompt: >
+      Color style: cinematic — teal and orange grade, deep contrast with rich shadows,
+      glowing highlights, a sense of depth and atmosphere, like a still from a film.

@@ -1,0 +1,72 @@
+# Beautification gears (calibrated by visual tests):
+#   standard = current pipeline strength, two steps below bold (brighten/sharpen/light crop)
+#   light < standard (default baseline) < vivid (+1) < bold (+2, top gear, relies on behavior hooks)
+# Select with --gear in CLI / demo / API, or by number in interactive mode.
+
+default: standard
+
+gears:
+  light:
+    display_name: "Light"
+    description: "Minimal pixel changes: light cleanup and very restrained framing/lighting; stay close to the original."
+    user_prompt: >
+      Light retouch only. Keep the original look, objects, and composition almost unchanged.
+      At most: tiny clutter cleanup at the edges, a very small framing tweak if something
+      is clearly cut off, and extremely subtle lighting. Do not restyle, do not add glow,
+      do not change time of day, do not crop aggressively.
+    perceiver_hint: "档位轻修。优先少改；不要大裁、不要改风格、不要把夜景提亮成白天。"
+    max_edit_rounds: 2
+
+  standard:
+    display_name: "Standard (baseline)"
+    description: >
+      Current pipeline strength (two steps below bold): clutter cleanup, better framing,
+      restrained lighting/sharpening. Visibly nicer, but not a full redo.
+    user_prompt: >
+      Beautify this photo with diverse improvements: cleanup clutter, improve
+      composition/framing, and subtle lighting — not just contrast/sharpness.
+    perceiver_hint: "档位标准（实测基线=大胆低两档）。先去边缘杂物，再构图，光影克制；不要只当大胆用。"
+    max_edit_rounds: 3
+
+  vivid:
+    display_name: "Vivid"
+    description: "One step above standard: main content kept; secondary content may be removed or replaced; lighting can change visibly; still the same photo."
+    user_prompt: >
+      Make a strong beautification one step above a mild polish. Keep the creator's
+      primary intent: the same main subject, place, time of day, and story.
+      Secondary content MAY change: remove or replace clutter, parked cars, traffic
+      cones, edge pedestrians, empty sky treatment, and weak lighting.
+      Prefer visible cleanup and richer light over mild contrast/sharpness alone.
+      Do not replace the main subject or turn night into golden-hour blowout.
+    perceiver_hint: >
+      档位进取（标准+1）。次内容应清理；光影可加强。禁止改姿态/加人物。第一步优先去杂物，不要先 crop。
+      禁止换主被摄物，禁止夜景改白天过曝。
+    max_edit_rounds: 4
+
+  bold:
+    display_name: "Bold"
+    description: >
+      Top gear (standard +2): full redo. Secondary content should be removed/replaced/added;
+      subject pose may be livelier; lighting/sky can be dramatic. Subject identity and time
+      of day are locked. No crop-first, no safe polish.
+    user_prompt: >
+      Make a bold, clearly visible restyle — two steps above a mild polish — while
+      keeping the creator's primary intent: same main subject identity, place,
+      time of day, and story. Secondary content SHOULD change: remove or repaint
+      clutter, parked cars, traffic cones, and edge pedestrians; treat or replace
+      empty/dull sky; strengthen weak light. When it helps AND a clear human main
+      subject already exists, you may adjust limbs/stance for a livelier gesture
+      while LOCKING camera-facing direction (back-to-camera stays back — do NOT
+      turn them to face the camera or invent a new frontal face). Or ADD a fitting
+      non-human secondary prop (birds, boats, foreground foliage) — never invent
+      new people, and not motion blur or mild contrast/sharpen. Prefer cinematic
+      local light that keeps the same hour. Do not change time of day
+      (no day-to-golden-hour / sunset cast). Tighter framing only after secondary
+      cleanup. Forbidden as the main move: safe "subtly balance exposure /
+      preserve natural colors" polish. Do not replace who the main subject is or
+      turn night into golden-hour blowout.
+    perceiver_hint: >
+      档位大胆（标准+2）。第一步禁止 crop：优先去杂物/行人，或锁朝向改四肢姿态/加非人物件；
+      禁止背影转正脸、禁止凭空加人。禁止 motion blur 冒充改动作，禁止保险抛光。裁图最后。
+      主体身份与时段锁死。
+    max_edit_rounds: 5

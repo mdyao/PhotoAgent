@@ -1,0 +1,87 @@
+[build-system]
+requires = ["setuptools>=77.0.3", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "photoagent"
+version = "0.2.0"
+description = "PhotoAgent: Exploratory Visual Aesthetic Planning with Large Vision Models (ICML 2026 Oral)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [{ name = "Mingde Yao" }]
+keywords = ["image-editing", "photo-editing", "agent", "mcts", "vlm", "diffusion", "mcp"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Multimedia :: Graphics :: Editors",
+]
+# Core = the default `api` preset: hosted VLM + hosted image editors + OpenCV/PIL tools.
+# No PyTorch or local model weights required for API mode.
+dependencies = [
+    "Pillow>=10",
+    "PyYAML>=6",
+    "numpy",
+    "requests",
+    "opencv-python-headless",
+    "openai>=1.40",
+    "anthropic>=0.40",
+    "huggingface_hub",
+]
+
+[project.optional-dependencies]
+# Local models: the `paper` / `full` presets (GPU recommended).
+local = [
+    "torch>=2.1",
+    "torchvision",
+    "transformers>=4.57,<5",
+    "diffusers>=0.36,<0.40",   # 0.40+ needs huggingface_hub>=1.23, incompatible with transformers<5
+    "accelerate>=0.34",
+    "safetensors",
+    "sentencepiece>=0.2",
+    "protobuf>=3.20.3,<5",
+    "open-clip-torch",
+    "clip @ git+https://github.com/openai/CLIP.git",
+    "imscore",
+]
+# Paper preset: Step1X-Edit needs the authors' diffusers branch (replaces diffusers).
+paper = [
+    "photoagent[local]",
+    "diffusers @ git+https://github.com/Peyton-Chen/diffusers.git@step1xedit",
+]
+brisque = ["brisque", "scikit-image"]  # optional reporting metric, may need a C++ compiler
+server = ["fastapi>=0.110", "uvicorn[standard]", "python-multipart"]
+faces = ["insightface>=0.7", "onnxruntime"]   # optional non-commercial face identity guard (opt-in)
+mcp = ["mcp>=1.10"]
+demo = ["gradio>=5"]
+extras = ["faiss-cpu", "bitsandbytes", "modelscope>=1.19", "replicate"]
+tracking = ["wandb", "structlog"]
+dev = ["pytest", "ruff"]
+all = ["photoagent[local,brisque,server,mcp,demo,extras,tracking]"]
+
+[project.urls]
+Homepage = "https://mdyao.github.io/PhotoAgent/"
+Paper = "https://arxiv.org/abs/2602.22809"
+Repository = "https://github.com/mdyao/PhotoAgent"
+"Hugging Face Paper" = "https://huggingface.co/papers/2602.22809"
+
+[project.scripts]
+photoagent = "photoagent.cli:main"
+photoagent-server = "photoagent.cli:server_main"
+photoagent-mcp = "photoagent.cli:mcp_main"
+photoagent-demo = "photoagent.cli:demo_main"
+
+[tool.setuptools]
+package-dir = {"" = "."}
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["photoagent*", "benchmarks"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]

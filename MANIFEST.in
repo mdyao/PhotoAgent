@@ -1,0 +1,2 @@
+include LICENSE README.md THIRD_PARTY_NOTICES.md multimodal_config.yaml
+recursive-include config *.yaml

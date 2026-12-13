@@ -1,0 +1,738 @@
+# =============================================================================
+# Multimodal MCTS image editing — main config
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# paths — root for relative paths (defaults to this config file's directory)
+# -----------------------------------------------------------------------------
+paths:
+  prefix: .
+
+# -----------------------------------------------------------------------------
+# Four-stage pipeline: Perceive → Plan → Execute → Evaluate.
+# The keys below control Plan search, Execute candidate concurrency, and Evaluate repeats.
+# -----------------------------------------------------------------------------
+max_edit_rounds: 3
+# If every round is rejected, keep the original instead of a failed result; set true for style transfer
+accept_best_effort_on_exhaust: false
+# Only when use_mcts=false: chain composition→illumination into one plan
+serial_beautify_plan: false
+use_mcts: true                     # Plan: true=separate low-res MCTS; false=VLM pre-rank / SerialPlan
+eval_repeat: 1                     # Evaluate: scoring repeats per executed result
+topk_simulation: 1                 # candidates kept for Execute by non-MCTS Plan
+topk_mcts: 2                       # candidates kept for Execute by MCTS Plan
+max_parallel_edits: 1              # Execute: candidate concurrency; 1 recommended for local FLUX
+# max_consecutive_rejections: 2       # stop early after N rounds below min_improvement (default: max_edit_rounds)
+
+search:
+  # Paper defaults (Appendix C / Table 5): depth=3, up to 20 simulations per round
+  max_simulations: 20
+  exploration_weight: 1.8
+  max_depth: 3
+  # Simulation images are downscaled: long side ≤ simulation_max_size (aspect preserved);
+  # or set simulation_scale: 0.5 / 0.25 (the 1/2 and 1/4 in paper Appendix A).
+  simulation_max_size: 512
+  # simulation_scale: 0.5
+
+  # Early stopping (conservative: absolute spread ∧ relative gap ∧ child visits)
+  enable_early_stopping: true
+  early_stop_threshold: 0.008          # max spread of Top-K mean reward
+  early_stop_relative_gap: 0.01        # spread / |mean|
+  early_stop_min_simulations: 10       # min total simulations
+  early_stop_min_child_visits: 3       # min visits per Top-K child
+
+  # Scale sims/depth by resolution: little effect for typical UGC sizes, off by default
+  enable_dynamic_params: false
+  # If enabled:
+  # - simple (<500K px):  max_simulations × 0.5, max_depth - 1
+  # - medium (<2M px):    unchanged
+  # - complex (>=2M px):  max_simulations × 1.2, max_depth unchanged
+
+
+# -----------------------------------------------------------------------------
+# perceiver — VLM (explicit transport + backend; model_id is the model id only)
+# -----------------------------------------------------------------------------
+# transport:
+#   local          — load in-process with transformers
+#   openai_compat  — OpenAI-compatible HTTP (public API / gateway / local vLLM·SGLang)
+# backend:
+#   qwen3_vl | qwen2_5_vl | llava_next   — transport=local only
+#   openai_compat_chat                   — transport=openai_compat only
+#
+# Default: local Qwen3-VL (as in the paper's main experiments). To save VRAM, use the Gemini API below.
+perceiver:
+  transport: local
+  backend: qwen3_vl
+  model_id: "Qwen/Qwen3-VL-8B-Instruct"
+  device: "auto:perceiver"
+  max_output_tokens: 896
+  # fast = short prompt; thorough = full long prompt (use thorough for batch beautification)
+  planning_mode: thorough
+  planning_temperature: 0.25
+  prefer_rule_split: false
+  max_candidate_actions: 6
+
+  # ── Gemini / OpenAI-compatible (saves local VLM VRAM) ──────────────────────
+  # transport: openai_compat
+  # backend: openai_compat_chat
+  # model_id: gemini-2.5-flash
+  # api_key: env:GEMINI_API_KEY
+  # api_base: env:GEMINI_API_BASE
+  # device: cpu
+
+  # ── Other OpenAI-compatible example ───────────────────────────────────────
+  # model_id: "gpt-4o-mini"
+  # api_key: env:OPENAI_API_KEY
+  # api_base: "https://api.openai.com/v1"
+
+# -----------------------------------------------------------------------------
+# devices — resolve auto:* roles by visible GPU count (recommended on)
+# -----------------------------------------------------------------------------
+# Default plan (visible GPUs = those in CUDA_VISIBLE_DEVICES):
+#   0 GPU → all cpu
+#   1 GPU → all cuda:0
+#   2 GPU → perceiver=cuda:0, editor/editor_b/bagel/evaluator=cuda:1 (two Flux models cannot be split across 2 GPUs)
+#   3 GPU → perceiver=cuda:0, editor(flux)=cuda:1, editor_b(flux2)+bagel/evaluator=cuda:2
+#   4 GPU → perceiver=cuda:0, editor=cuda:1, editor_b=cuda:2, bagel/evaluator=cuda:3
+#   5+GPU → perceiver=cuda:0, editor=cuda:1, editor_b=cuda:2, bagel=cuda:3, evaluator=cuda:4
+# Or pin explicitly: perceiver / editor / editor_b / bagel / evaluator: cuda:N
+devices:
+  auto: true
+  # force_auto: false   # true also rewrites explicit cuda:N by role
+  # perceiver: cuda:0
+  # editor: cuda:1
+  # editor_b: cuda:2
+  # bagel: cuda:3
+  # evaluator: cuda:4
+
+# -----------------------------------------------------------------------------
+# editor — hybrid editor (simple_editor / exec_editor)
+# -----------------------------------------------------------------------------
+# Effective pool = catalog profiles ∩ enabled_editors (if set).
+# Profiles live in editor.catalog (default config/editors_catalog.yaml).
+# With use_mcts: true, simple_editor is always initialized separately and pre-checked.
+# Valid short names, e.g.: cv2, flux, flux2, icedit, nano_banana_2, gpt_image2, zimage_*, layered, bagel, …
+editor:
+  # Before editing, check the HF/MS cache; if weights are missing, prompt to run photoagent models download
+  check_local_weights: true
+  # Optional: extra items to prefetch (ModelHub keys, e.g. flux2_klein_4b)
+  # prefetch_models: []
+  # MCTS simulation pool: geom_crop for framing; flux2 simulates lighting/cleanup when nano is unavailable
+  simple_editor:
+    enabled_editors:
+      - geom_crop
+      - gemini_nano
+      - flux2
+    fallback_editor: flux2
+
+  # Execution pool allowlist (which exec_editors profiles routing/pre-check may use)
+  # Remote APIs enabled: nano_banana_2, gpt_image2
+  exec_editor:
+    enabled_editors:
+      - flux2
+      - flux
+      - zimage_turbo
+      - nano_banana_2
+      - gpt_image2
+      # - gpt_image1
+      # - cv2          # no slider brightening; Flux handles lighting, style_collapse catches overexposure
+      - geom_crop      # PIL geometric crop (framing/layout)
+      - icedit
+      - layered
+      - bagel
+      - qwen_image_edit
+      - qwen_image_edit_2511
+      # - zimage_edit
+      - longcat
+      - step1x
+    fallback_editor: flux2
+
+  # Editor catalog (model profiles + all *_editor runtime params); relative to this file or absolute
+  catalog: config/editors_catalog.yaml
+
+  # Model profiles and *_editor runtime params live in the catalog;
+  # this file only keeps the effective pool and global editor policy.
+
+# -----------------------------------------------------------------------------
+# evaluator — combined evaluation (relative model_path needs ≥2 path segments to avoid clashing with HF org/model)
+# -----------------------------------------------------------------------------
+evaluator:
+  type: combined
+  # Resolved via devices; with ≥2 GPUs it is separated from the perceiver to avoid local Qwen OOM
+  device: "auto:evaluator"
+  # Separate lightweight evaluator for MCTS; scores low-res simulation states only, not final acceptance.
+  simple_evaluator:
+    type: combined
+    device: "auto:evaluator"
+    weights:
+      clip: 0.50
+      aesthetic: 0.30
+      imagereward: 0.0
+      ugc: 0.0
+      brisque: 0.20
+    use_clip: true
+    use_aesthetic: true
+    use_imagereward: false
+    use_brisque: true
+    pairwise:
+      enable: false
+    realism:
+      enable: false
+    preference:
+      enable: false
+    style_consistency:
+      enable: false
+    ugc:
+      enabled: false
+
+  min_improvement:
+    overall: 0.008        # main acceptance: overall score must improve (slightly relaxed for controlled night brightening)
+    overall_margin: 0.006 # noise floor; too strict rejects nearly everything and triggers best-effort fallback
+    clip: -0.01           # guardrail: allow small fluctuations
+    aesthetic: null
+    brisque: null
+    # Local instruction score only feeds the total (soft), no hard rejection
+    instruction: null
+    # Structural consistency hard guardrails (ImageNet ResNet-18 cosine similarity)
+    resnet_identity: -0.22
+  weights:
+    clip: 0.18
+    aesthetic: 0.20
+    imagereward: 0.18
+    ugc: 0.12
+    brisque: 0.16
+    instruction: 0.0      # soft score off for now; superseded by the trained UGC reward
+    resnet_identity: 0.08
+    arcface: 0.04
+    realism: 0.04
+    preference: 0.0
+    style_consistency: 0.0
+  realism:
+    enable: true
+  preference:
+    enable: true
+  style_consistency:
+    enable: false
+  use_clip: true
+  use_aesthetic: true
+  use_imagereward: true
+  use_brisque: true     # if false or unavailable, brisque_score is None and its weight counts as 0
+
+  # ── Pairwise evaluation (before/after): ResNet-18 feature similarity / instruction following / ArcFace ──
+  # With enable=false these three weights count as 0 and CombinedQualityEvaluator falls back to single-image scoring.
+  pairwise:
+    enable: true
+    judge_vote_weight: 0.35
+    instruction_judge:
+      enable: false   # when the API judge is off, a local heuristic instruction score is used
+      local_fallback: true
+      provider: auto          # see photoagent/providers.py
+      model: null             # provider default
+    arcface:
+      # InsightFace buffalo_l is restricted to non-commercial research use; opt in explicitly.
+      enable: false
+      model_pack: "buffalo_l"
+
+  ugc:
+    type: local
+    # In full mode a missing or unreachable model redistributes UGC weight. The paper preset requires UGC.
+    enabled: true
+    model_path: env:PHOTOAGENT_UGC_MODEL_PATH
+    max_size: 512
+    max_new_tokens: 32
+
+# -----------------------------------------------------------------------------
+# memory — multi-layer memory (one-switch preset + paths/tuning)
+# -----------------------------------------------------------------------------
+# Presets (also via CLI: photoagent memory status / --memory-preset):
+#   off      — all off (no notes)
+#   minimal  — short-term memory within one image only (recommended for a fresh clone / default)
+#   learning — long-term learning on (strategy library + episodic + editor + model stats + archetype recipes)
+#   full     — same as learning (kept for compatibility; archetypes already on in learning)
+# Explicit enable/path/… in the blocks below override the preset.
+memory:
+  preset: learning
+
+  visual_reflection:
+    max_images: 3          # more is slower; defaults to 2 with preset=minimal
+
+  # Strategy Library — success rate and prompt examples per operation type
+  task:
+    strategy_path: data/memory/strategy_library.json
+
+  # Episodic — whole-case retrieval across images (optional FAISS: pip install faiss-cpu)
+  episodic:
+    path: data/memory/episodic_memory.json
+    max_episodes: 500
+    vector:
+      faiss_blend: 0.35
+      use_prompt_embed: true
+      prompt_embed_dim: 64
+
+  # Editor — (operation, editor) success rate; affects routing boost + VLM hints
+  editor:
+    path: data/memory/editor_memory.json
+    # --- stats and smoothing (P0) ---
+    beta_alpha: 1.0
+    beta_beta: 1.0
+    epsilon: 0.15
+    confidence_total_ref: 10.0
+    explore_least_seen_bonus: 0.05
+    decay_per_record: 1.0
+    min_n_for_summary: 1
+    tool_selector_weight: 0.3
+    # --- bucket by image_type (P1, matches _current_image_analysis['image_type']) ---
+    bucket_by_image_type: false
+    # --- boost mode (P2): epsilon = exploration mix; ucb = UCB by trial count, normalized to 0~1 ---
+    boost_mode: epsilon
+    ucb_c: 0.5
+
+  # Archetype — recipes clustered from episodic memory; on in learning/full, matched and injected into the VLM at planning
+  archetype:
+    path: data/memory/archetype_memory.json
+    rebuild_interval: 30
+
+  model_performance:
+    path: data/memory/model_performance_memory.json
+
+# -----------------------------------------------------------------------------
+# routing — multi-model routing
+# -----------------------------------------------------------------------------
+routing:
+  mode: balanced
+  fallback_model: flux2
+  allow_api: true
+  # Max attempts in the routing fallback chain (capped by editors in the effective pool that pass the health check)
+  max_route_attempts: 5
+  # Default flux2; text/semantic edits can fall back to APIs
+  text_edit_preferred: [flux2, nano_banana_2, gpt_image2]
+
+# -----------------------------------------------------------------------------
+# orchestration — orchestration and M3 module switches
+# -----------------------------------------------------------------------------
+orchestration:
+  use_edit_graph: true
+  use_cascade_cache: true
+  cache_dir: .cache/cascade_edits
+  use_multi_agent_helpers: true
+  # true: plan via PlannerAgent (plan_strategy + plan_atomic_steps) instead of the default Perceiver multi-candidate path
+  use_pipeline_for_strategy: false
+  # true: end-of-session Critic score is written to .photoagent.json; not used for final selection
+  use_end_critic_sidecar: false
+  max_reflexion_rounds: 2
+  # Opt-in only: set a filename (e.g. dpo_dataset.jsonl) to record pairwise prompts under $PHOTOAGENT_HOME.
+  dpo_log_path: null
+
+# -----------------------------------------------------------------------------
+# observability — experiment tracking and API cost budget
+# -----------------------------------------------------------------------------
+observability:
+  # structlog structured logging (pip install structlog; falls back to stdlib if missing)
+  use_structlog: false
+  json_console: false
+  log_level: INFO
+  tracker: noop
+  wandb_project: photoagent
+  log_dir: runs
+  cost_budget:
+    warn_after: 5.0
+    hard_cap: 50.0
+    per_call:
+      free: 0.0
+      cheap: 0.02
+      medium: 0.08
+      expensive: 0.25
+
+# -----------------------------------------------------------------------------
+# character_bible — project-level reference image consistency (optional)
+# -----------------------------------------------------------------------------
+character_bible:
+  enable: false
+  project_id: default
+  path: character_bible.json
+
+# -----------------------------------------------------------------------------
+# planner — EditPlanner (high-level strategy + Reflexion rewrite), OpenAI-compatible Chat API
+# -----------------------------------------------------------------------------
+planner:
+  enable: false   # disable if the API is unavailable; or use a local llm_model path below
+  enable_strategy: true
+  test_time_compute_scaling: true
+  llm_model: "Qwen/Qwen3-4B-Instruct"
+  api_key: env:OPENAI_API_KEY
+  base_url: "https://api.openai.com/v1"
+  timeout: 120
+
+# -----------------------------------------------------------------------------
+# reflexion — EditPlanner rewrites the prompt when evaluation fails (needs planner.enable: true)
+# -----------------------------------------------------------------------------
+reflexion:
+  enable: false
+
+# -----------------------------------------------------------------------------
+# editors — new-format multi-model registry (takes precedence over legacy editor.enabled_editors)
+# Each model_type maps to an Adapter; add a config entry here to plug in a new model
+# Supported model_type: local_diffusion, cv2, custom_http, openai_image, gemini, qwen_vl, replicate
+# For closed-source models:
+#   - prefer openai_image + an OpenAI-compatible gateway (common fields: model/api_key/base_url/timeout/max_retries/size/quality)
+#   - providers without a stable OpenAI-compatible endpoint are not included in this template
+# -----------------------------------------------------------------------------
+# editors:
+#   # FLUX.1-Kontext (local, free, high quality)
+#   - name: flux
+#     model_type: local_diffusion
+#     display_name: "FLUX.1-Kontext"
+#     op_strengths: [global_edit, style_transfer, identity_consistency, semantic_edit, complex_instruction]
+#     image_types: [portrait, landscape, product, artwork, general]
+#     cost_tier: free
+#     quality_tier: high
+#     allow_in_search: true
+#     api_config:
+#       model_id: "black-forest-labs/FLUX.1-Kontext-dev"
+#       device: "cuda"
+#       guidance_scale: 2.5
+#       num_inference_steps: 20
+#       max_image_size: 512
+#
+#   # GPT-Image-2 (OpenAI, high-quality semantic editing)
+#   - name: gpt_image2
+#     model_type: openai_image
+#     display_name: "GPT-Image-2"
+#     op_strengths: [semantic_edit, complex_instruction, global_edit, object_add, object_remove]
+#     image_types: [portrait, product, scene, general]
+#     cost_tier: expensive
+#     quality_tier: premium
+#     allow_in_search: false
+#     api_config:
+#       model: "gpt-image-2"
+#       api_key: env:OPENAI_API_KEY
+#       base_url: "https://api.openai.com/v1"
+#       quality: "high"
+#       size: "auto"
+#       timeout: 300
+#
+#   # Qwen-VL-Max (Alibaba Cloud, strong text editing + semantic understanding)
+#   - name: qwen_vl_max
+#     model_type: qwen_vl
+#     display_name: "Qwen-VL-Max"
+#     op_strengths: [local_retouch, semantic_edit, text_edit, face_enhance]
+#     image_types: [document, product, portrait, general]
+#     cost_tier: cheap
+#     quality_tier: standard
+#     allow_in_search: true
+#     api_config:
+#       model: "qwen-vl-max"
+#       api_key: env:DASHSCOPE_API_KEY
+#       base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+#
+#   # Gemini Flash (Google, medium speed, balanced)
+#   - name: gemini_flash
+#     model_type: gemini
+#     display_name: "Gemini-Flash"
+#     op_strengths: [semantic_edit, global_edit, style_transfer, color_grade]
+#     image_types: [general]
+#     cost_tier: cheap
+#     quality_tier: standard
+#     allow_in_search: true
+#     api_config:
+#       model: "gemini-2.0-flash"
+#       api_key: env:GEMINI_API_KEY
+#       api_base: "https://generativelanguage.googleapis.com"
+#       transport: "openai_compat"
+#
+#   # Gemini Pro (Google, highest quality)
+#   - name: gemini_pro
+#     model_type: gemini
+#     display_name: "Gemini-Pro"
+#     op_strengths: [semantic_edit, complex_instruction, global_edit, style_transfer, face_enhance]
+#     image_types: [general]
+#     cost_tier: expensive
+#     quality_tier: premium
+#     allow_in_search: false
+#     api_config:
+#       model: "gemini-2.5-pro-preview"
+#       api_key: env:GEMINI_API_KEY
+#       api_base: "https://generativelanguage.googleapis.com"
+#       transport: "openai_compat"
+#       timeout: 600
+
+# =============================================================================
+# Specialized local models (downloaded on demand; you are asked to confirm on first use)
+# Uncomment an entry to enable it; models download to ~/.cache/photoagent/models/
+# =============================================================================
+#
+# editors:
+#
+#   # ── Face restoration (CodeFormer, ~1.4GB) ────────────────────────────────
+#   # For: old photo restoration, compressed/distorted faces, low-quality portraits
+#   # - name: codeformer
+#   #   model_type: face_restore
+#   #   display_name: "CodeFormer face restoration"
+#   #   op_strengths: [face_enhance, face_restore, skin_retouch, local_retouch]
+#   #   image_types: [portrait, selfie]
+#   #   cost_tier: free
+#   #   quality_tier: high
+#   #   allow_in_search: true
+#   #   api_config:
+#   #     device: cuda
+#   #     fidelity: 0.7    # 0=strong restoration  1=keep original look
+#
+#   # ── Face enhancement (GFPGAN v1.4, ~350MB) ───────────────────────────────
+#   # For: refining skin/detail in clear portraits; faster and lighter than CodeFormer
+#   # - name: gfpgan
+#   #   model_type: face_enhance
+#   #   display_name: "GFPGAN face enhancement"
+#   #   op_strengths: [face_enhance, skin_retouch]
+#   #   image_types: [portrait]
+#   #   cost_tier: free
+#   #   quality_tier: standard
+#   #   allow_in_search: true
+#   #   api_config:
+#   #     device: cuda
+#   #     version: "1.4"
+#
+#   # ── Super-resolution (Real-ESRGAN x4, ~67MB) ─────────────────────────────
+#   # For: 4x upscaling of low-res images with denoising and sharpening
+#   # - name: realesrgan
+#   #   model_type: upscale
+#   #   display_name: "Real-ESRGAN super-resolution"
+#   #   op_strengths: [sharpness, upscale, denoise, detail_enhancement]
+#   #   image_types: [portrait, landscape, product, general]
+#   #   cost_tier: free
+#   #   quality_tier: high
+#   #   allow_in_search: true
+#   #   api_config:
+#   #     device: cuda
+#   #     scale: 4                        # upscale factor (2 or 4)
+#   #     model_name: "RealESRGAN_x4plus"  # or RealESRGAN_x2plus / RealESRGAN_x4plus_anime_6B
+
+# =============================================================================
+# Multimodal extension templates (FLUX Fill/Schnell/API, BAGEL, Qwen-Image-Edit, segmentation tools)
+# Uncomment a block to reference it by name in exec_editors / simple_editors.
+# =============================================================================
+#
+# editors:
+#
+#   # ── FLUX Fill / Inpainting (mask-based local edits) ──────────────────────
+#   # - name: flux_fill
+#   #   model_type: local_diffusion
+#   #   display_name: "FLUX.1-Fill"
+#   #   op_strengths: [object_remove, object_add, local_retouch]
+#   #   supports_mask: true
+#   #   supports_inpainting: true
+#   #   cost_tier: free
+#   #   quality_tier: high
+#   #   allow_in_search: false
+#   #   api_config:
+#   #     pipeline_type: flux_fill          # routes to FluxFillPipeline
+#   #     model_id: "black-forest-labs/FLUX.1-Fill-dev"
+#   #     device: cuda
+#   #     guidance_scale: 30.0
+#   #     num_inference_steps: 50
+#
+#   # ── FLUX.2 [klein] 4B (local, ~13GB VRAM, 4-step distilled) ──────────────
+#   # - name: flux2
+#   #   model_type: local_diffusion
+#   #   display_name: "FLUX.2 [klein] 4B"
+#   #   op_strengths: [global_edit, style_transfer, semantic_edit, complex_instruction, identity_consistency]
+#   #   image_types: [portrait, landscape, product, artwork, general]
+#   #   cost_tier: free
+#   #   quality_tier: high
+#   #   allow_in_search: true
+#   #   api_config:
+#   #     pipeline_type: flux2_klein
+#   #     model_id: "black-forest-labs/FLUX.2-klein-4B"
+#   #     device: cuda
+#   #     guidance_scale: 1.0
+#   #     num_inference_steps: 4
+#   #     max_image_size: 1024
+#   #     enable_model_cpu_offload: true
+#
+#   # ── FLUX.2 [klein] 4B (BFL API; needs BFL_API_KEY) ───────────────────────
+#   # - name: flux2_klein_bfl
+#   #   model_type: flux_api
+#   #   display_name: "FLUX.2 [klein] 4B (BFL)"
+#   #   op_strengths: [global_edit, semantic_edit, complex_instruction, identity_consistency]
+#   #   cost_tier: medium
+#   #   quality_tier: high
+#   #   allow_in_search: false
+#   #   api_config:
+#   #     api_key: env:BFL_API_KEY
+#   #     base_url: "https://api.bfl.ai"
+#   #     model: "flux-2-klein-4b"
+#   #     timeout: 120
+#   #     poll_interval: 1.0
+#
+#   # ── FLUX Schnell (4-step generation / fast baseline) ─────────────────────
+#   # - name: flux_schnell
+#   #   model_type: local_diffusion
+#   #   display_name: "FLUX.1-schnell"
+#   #   op_strengths: [global_edit, free_form_edit]
+#   #   cost_tier: free
+#   #   quality_tier: fast
+#   #   allow_in_search: true
+#   #   api_config:
+#   #     pipeline_type: flux_schnell
+#   #     model_id: "black-forest-labs/FLUX.1-schnell"
+#   #     device: cuda
+#   #     guidance_scale: 0.0
+#   #     num_inference_steps: 4
+#
+#   # ── FLUX HTTP API (official BFL inference API; needs BFL_API_KEY) ────────
+#   # - name: flux_api
+#   #   model_type: flux_api
+#   #   display_name: "FLUX-API (BFL)"
+#   #   op_strengths: [global_edit, semantic_edit]
+#   #   cost_tier: medium
+#   #   quality_tier: high
+#   #   allow_in_search: false
+#   #   api_config:
+#   #     api_key: env:BFL_API_KEY
+#   #     model: flux-pro-1.1
+#   #     api_base: "https://api.bfl.ml"
+#
+#   # ── FLUX.2 FLEX (BFL, recommended for editing) ───────────────────────────
+#   # - name: flux2_flex_bfl
+#   #   model_type: flux_api
+#   #   display_name: "FLUX.2-FLEX (BFL)"
+#   #   op_strengths: [semantic_edit, global_edit, complex_instruction, identity_consistency]
+#   #   image_types: [portrait, product, artwork, general]
+#   #   cost_tier: medium
+#   #   quality_tier: high
+#   #   allow_in_search: false
+#   #   api_config:
+#   #     api_key: env:BFL_API_KEY
+#   #     base_url: "https://api.bfl.ml"
+#   #     model: "flux2-fx"
+#   #     timeout: 600
+#   #     poll_interval: 2.0
+#
+#   # ── FLUX.2 PRO (BFL, high consistency) ───────────────────────────────────
+#   # - name: flux2_pro_bfl
+#   #   model_type: flux_api
+#   #   display_name: "FLUX.2-PRO (BFL)"
+#   #   op_strengths: [semantic_edit, global_edit, complex_instruction, identity_consistency, structure_preserve]
+#   #   image_types: [portrait, product, landscape, artwork, general]
+#   #   cost_tier: expensive
+#   #   quality_tier: premium
+#   #   allow_in_search: false
+#   #   api_config:
+#   #     api_key: env:BFL_API_KEY
+#   #     base_url: "https://api.bfl.ml"
+#   #     model: "flux2-pro"
+#   #     timeout: 600
+#   #     poll_interval: 2.0
+#
+#   # ── FLUX.2 / compatible gateway (OpenAI Images protocol) ─────────────────
+#   # For third-party aggregator gateways that offer an OpenAI-compatible image edit endpoint
+#   # - name: flux2_openai_compat
+#   #   model_type: openai_image
+#   #   display_name: "FLUX.2 (OpenAI-Compatible)"
+#   #   op_strengths: [semantic_edit, global_edit, complex_instruction, identity_consistency]
+#   #   image_types: [portrait, product, artwork, general]
+#   #   cost_tier: medium
+#   #   quality_tier: high
+#   #   allow_in_search: false
+#   #   api_config:
+#   #     model: "flux2-pro"
+#   #     api_key: env:FLUX2_COMPAT_API_KEY
+#   #     base_url: env:FLUX2_COMPAT_BASE_URL
+#   #     quality: "high"
+#   #     size: "auto"
+#   #     timeout: 300
+#   #     max_retries: 3
+#
+#   # ── OpenAI (official GPT-Image) ──────────────────────────────────────────
+#   # - name: openai_gpt_image2
+#   #   model_type: openai_image
+#   #   display_name: "OpenAI GPT-Image-2"
+#   #   op_strengths: [semantic_edit, complex_instruction, global_edit, object_add, object_remove, text_edit]
+#   #   image_types: [portrait, product, artwork, general]
+#   #   cost_tier: expensive
+#   #   quality_tier: premium
+#   #   allow_in_search: false
+#   #   api_config:
+#   #     model: "gpt-image-2"
+#   #     api_key: env:OPENAI_API_KEY
+#   #     base_url: "https://api.openai.com/v1"
+#   #     quality: "high"
+#   #     size: "auto"
+#   #     timeout: 300
+#   #     max_retries: 3
+#
+#   # ── Gemini (OpenAI-compatible gateway) ───────────────────────────────────
+#   # - name: gemini_image_compat
+#   #   model_type: openai_image
+#   #   display_name: "Gemini Image (OpenAI-Compatible)"
+#   #   op_strengths: [semantic_edit, global_edit, style_transfer, text_edit]
+#   #   image_types: [general]
+#   #   cost_tier: medium
+#   #   quality_tier: high
+#   #   allow_in_search: false
+#   #   api_config:
+#   #     model: "gemini-2.5-flash-image-preview"
+#   #     api_key: env:GEMINI_API_KEY
+#   #     base_url: env:GEMINI_COMPAT_BASE_URL
+#   #     quality: "high"
+#   #     size: "auto"
+#   #     timeout: 300
+#   #     max_retries: 3
+#
+#   # ── Volcano Engine (OpenAI-compatible) ───────────────────────────────────
+#   # - name: volcengine_image_edit
+#   #   model_type: openai_image
+#   #   display_name: "Volcengine Image Edit (OpenAI-Compatible)"
+#   #   op_strengths: [semantic_edit, global_edit, style_transfer]
+#   #   image_types: [general]
+#   #   cost_tier: cheap
+#   #   quality_tier: standard
+#   #   allow_in_search: true
+#   #   api_config:
+#   #     model: env:VOLCENGINE_IMAGE_MODEL
+#   #     api_key: env:VOLCENGINE_API_KEY
+#   #     base_url: env:VOLCENGINE_BASE_URL
+#   #     quality: "high"
+#   #     size: "auto"
+#   #     timeout: 300
+#   #     max_retries: 3
+#
+#   # ── BAGEL (InterleaveInferencer; see the top-level bagel_editor config) ──
+#   # - name: bagel
+#   #   model_type: bagel
+#   #   display_name: "BAGEL-7B-MoT"
+#   #   op_strengths: [multiview, free_form_edit, semantic_edit]
+#   #   cost_tier: free
+#   #   quality_tier: high
+#   #   allow_in_search: false
+#   #   api_config: {}   # merged with editor.bagel_editor
+#
+#   # ── Qwen-Image-Edit (local pipeline adapted for diffusers) ───────────────
+#   # - name: qwen_image_edit
+#   #   model_type: qwen_image_edit
+#   #   display_name: "Qwen-Image-Edit"
+#   #   op_strengths: [semantic_edit, text_edit, local_retouch]
+#   #   cost_tier: free
+#   #   quality_tier: high
+#   #   allow_in_search: true
+#   #   api_config:
+#   #     model_id: "Qwen/Qwen-Image-Edit"
+#   #     device: cuda
+#   #     guidance_scale: 4.0
+#   #     num_inference_steps: 28
+#
+#   # ── Segmentation tools (output masks for flux_fill / layered editing) ────
+#   # - name: segmentation
+#   #   model_type: segmentation
+#   #   display_name: "CLIPSeg / GroundedSAM"
+#   #   op_strengths: [object_remove, object_replace, local_retouch]
+#   #   supports_mask: true
+#   #   cost_tier: free
+#   #   quality_tier: standard
+#   #   allow_in_search: false
+#   #   api_config:
+#   #     backend: clipseg                  # clipseg | grounded_sam
+#   #     clipseg:
+#   #       model_id: "CIDAS/clipseg-rd64-refined"
+#   #     grounded_sam:
+#   #       dino_model_id: "IDEA-Research/grounding-dino-base"
+#   #       sam2_model_id: "facebook/sam2-hiera-small"

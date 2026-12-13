@@ -1,0 +1,1215 @@
+# PhotoAgent editor catalog — model profiles and editor runtime settings
+# Referenced from multimodal_config.yaml via editor.catalog.
+# Pool membership is controlled by editor.simple_editor / exec_editor.enabled_editors.
+
+simple_editors:
+- name: flux2
+  model_type: local_diffusion
+  display_name: FLUX.2 [klein] 4B
+  op_strengths:
+  - global_edit
+  - style_transfer
+  - semantic_edit
+  - complex_instruction
+  - free_form_edit
+  image_types:
+  - portrait
+  - landscape
+  - product
+  - artwork
+  - general
+  cost_tier: free
+  quality_tier: fast
+  allow_in_search: true
+  api_config:
+    pipeline_type: flux2_klein
+    model_id: black-forest-labs/FLUX.2-klein-4B
+    model_hub: huggingface
+    modelscope_cache: env:MODELSCOPE_CACHE
+    device: "auto:editor_b"
+    guidance_scale: 1.0
+    num_inference_steps: 2
+    max_image_size: 512
+- name: gemini_nano
+  model_type: gemini
+  display_name: Gemini-Nano
+  op_strengths:
+  - semantic_edit
+  - global_edit
+  image_types:
+  - general
+  cost_tier: cheap
+  quality_tier: fast
+  allow_in_search: true
+  api_config:
+    model: gemini-3.1-flash-lite-image   # Nano Banana lite: fast/cheap, for MCTS simulation
+    api_key: env:GEMINI_API_KEY
+    api_base: https://generativelanguage.googleapis.com
+    transport: gemini_native
+    timeout: 120
+- name: geom_crop
+  model_type: geom_crop
+  display_name: GeometricCrop (PIL)
+  op_strengths:
+  - crop
+  - composition
+  - layout_adjust
+  image_types:
+  - general
+  - portrait
+  - landscape
+  - product
+  cost_tier: free
+  quality_tier: fast
+  allow_in_search: true
+  is_generative: false
+  api_config:
+    keep_ratio: 0.88
+- name: nano_banana
+  model_type: nano_banana
+  display_name: Nano Banana
+  op_strengths:
+  - semantic_edit
+  - global_edit
+  - style_transfer
+  - local_retouch
+  - object_remove
+  image_types:
+  - general
+  - portrait
+  - landscape
+  - product
+  cost_tier: cheap
+  quality_tier: standard
+  allow_in_search: true
+  api_config:
+    model: gemini-3.1-flash-image
+    api_key: env:GEMINI_API_KEY
+    api_base: https://generativelanguage.googleapis.com
+    transport: gemini_native
+    timeout: 180
+- name: nano_banana_2
+  model_type: nano_banana
+  display_name: Nano Banana 2
+  # For MCTS simulation: same API as exec; evaluates content edits (clutter removal, add/remove objects) at low resolution
+  op_strengths:
+  - semantic_edit
+  - complex_instruction
+  - global_edit
+  - style_transfer
+  - text_edit
+  - object_remove
+  - object_add
+  - background_change
+  - background_replace
+  - face_enhance
+  image_types:
+  - general
+  - portrait
+  - landscape
+  - product
+  cost_tier: medium
+  quality_tier: high
+  allow_in_search: true
+  api_config:
+    model: gemini-3.1-flash-image
+    api_key: env:GEMINI_API_KEY
+    api_base: https://generativelanguage.googleapis.com
+    transport: gemini_native
+    timeout: 300
+- name: zimage_turbo
+  model_type: zimage
+  display_name: Z-Image-Turbo
+  op_strengths:
+  - global_edit
+  - style_transfer
+  - semantic_edit
+  - complex_instruction
+  - free_form_edit
+  image_types:
+  - portrait
+  - landscape
+  - product
+  - artwork
+  - general
+  cost_tier: free
+  quality_tier: fast
+  allow_in_search: true
+  api_config:
+    pipeline_type: zimage_turbo
+    model_id: Tongyi-MAI/Z-Image-Turbo
+    model_hub: huggingface
+    modelscope_cache: env:MODELSCOPE_CACHE
+    device: "auto:editor"
+    num_inference_steps: 9
+    guidance_scale: 0.0
+    strength: 0.65
+    max_image_size: 512
+exec_editors:
+- name: pika_api
+  model_type: pika_api
+  display_name: Pika Nano Banana 3
+  op_strengths: [global_edit, semantic_edit, style_transfer, free_form_edit, local_retouch]
+  quality_tier: high
+  allow_in_search: false
+  api_config: {model: nano-banana-3}
+- name: pika_nano_banana_2_1
+  model_type: pika_api
+  display_name: Pika Nano Banana 2.1
+  op_strengths: [global_edit, semantic_edit, style_transfer, free_form_edit, local_retouch]
+  quality_tier: high
+  allow_in_search: false
+  api_config: {model: nano-banana-2.1}
+- name: libtv
+  model_type: libtv
+  display_name: LibTV Nano Banana 3
+  op_strengths: [global_edit, semantic_edit, style_transfer, free_form_edit, local_retouch]
+  quality_tier: high
+  allow_in_search: false
+  api_config: {model: nano-banana-3}
+- name: flux2
+  model_type: local_diffusion
+  display_name: FLUX.2 [klein] 4B
+  # Controllable local editor: fine lighting/look tweaks; geometric framing goes to geom_crop, major content edits to API/Kontext
+  op_strengths:
+  - global_edit
+  - semantic_edit
+  - complex_instruction
+  - free_form_edit
+  - identity_consistency
+  - illumination_change
+  - brightness
+  - contrast
+  - sharpness
+  - denoise
+  image_types:
+  - portrait
+  - landscape
+  - product
+  - artwork
+  - general
+  cost_tier: free
+  quality_tier: high
+  allow_in_search: true
+  api_config:
+    pipeline_type: flux2_klein
+    model_id: black-forest-labs/FLUX.2-klein-4B
+    model_hub: huggingface
+    modelscope_cache: env:MODELSCOPE_CACHE
+    device: "auto:editor_b"
+    guidance_scale: 1.0
+    num_inference_steps: 4
+    max_image_size: 1024
+- name: flux
+  model_type: local_diffusion
+  display_name: FLUX.1-Kontext
+  # Repaint/style/mood; weak at fine tweaks and mask-free object removal (see weakness)
+  op_strengths:
+  - global_edit
+  - style_transfer
+  - identity_consistency
+  - semantic_edit
+  - complex_instruction
+  - atmosphere
+  - object_add
+  - background_change
+  op_weaknesses:
+  - brightness
+  - contrast
+  - sharpness
+  - denoise
+  - color_grade
+  - object_remove
+  - composition
+  - layout_adjust
+  image_types:
+  - portrait
+  - landscape
+  - product
+  - artwork
+  - general
+  cost_tier: free
+  quality_tier: high
+  allow_in_search: false
+  api_config:
+    pipeline_type: flux_kontext
+    model_id: black-forest-labs/FLUX.1-Kontext-dev
+    model_hub: huggingface
+    modelscope_cache: env:MODELSCOPE_CACHE
+    device: "auto:editor"
+    guidance_scale: 2.5
+    num_inference_steps: 20
+    # Kontext ~24GB. auto: load on GPU if free VRAM >= min_vram_gb, otherwise CPU offload
+    # Large GPUs (>= 28GB free) use the GPU without config changes; smaller GPUs fall back automatically
+    max_image_size: 1024
+    cpu_offload: auto
+    sequential_cpu_offload: auto
+    min_vram_gb: 28.0
+- name: gemini_pro
+  model_type: gemini
+  display_name: Gemini-Pro
+  op_strengths:
+  - semantic_edit
+  - complex_instruction
+  - global_edit
+  - style_transfer
+  - face_enhance
+  - text_edit
+  image_types:
+  - general
+  cost_tier: expensive
+  quality_tier: premium
+  allow_in_search: false
+  api_config:
+    model: gemini-3-pro-image
+    api_key: env:GEMINI_API_KEY
+    api_base: https://generativelanguage.googleapis.com
+    transport: gemini_native
+    timeout: 600
+- name: nano_banana
+  model_type: nano_banana
+  display_name: Nano Banana
+  op_strengths:
+  - semantic_edit
+  - global_edit
+  - style_transfer
+  - local_retouch
+  - object_remove
+  image_types:
+  - general
+  - portrait
+  - landscape
+  - product
+  cost_tier: cheap
+  quality_tier: standard
+  allow_in_search: true
+  api_config:
+    model: gemini-3.1-flash-image
+    api_key: env:GEMINI_API_KEY
+    api_base: https://generativelanguage.googleapis.com
+    transport: gemini_native
+    timeout: 180
+- name: nano_banana_2
+  model_type: nano_banana
+  display_name: Nano Banana 2
+  # API semantic/content edits: clutter removal, add/remove objects, background changes, text
+  op_strengths:
+  - semantic_edit
+  - complex_instruction
+  - global_edit
+  - style_transfer
+  - text_edit
+  - object_remove
+  - object_add
+  - background_change
+  - background_replace
+  - face_enhance
+  image_types:
+  - general
+  - portrait
+  - landscape
+  - product
+  cost_tier: medium
+  quality_tier: high
+  allow_in_search: true
+  api_config:
+    # Some third-party gateways use the -preview name; this default uses the official API with gemini_native
+    model: gemini-3.1-flash-image
+    api_key: env:GEMINI_API_KEY
+    api_base: https://generativelanguage.googleapis.com
+    transport: gemini_native
+    timeout: 300
+- name: nano_banana_pro
+  model_type: nano_banana
+  display_name: Nano Banana Pro
+  op_strengths:
+  - semantic_edit
+  - complex_instruction
+  - global_edit
+  - style_transfer
+  - text_edit
+  - face_enhance
+  image_types:
+  - general
+  - portrait
+  - product
+  - artwork
+  cost_tier: expensive
+  quality_tier: premium
+  allow_in_search: false
+  api_config:
+    model: gemini-3-pro-image
+    api_key: env:GEMINI_API_KEY
+    api_base: https://generativelanguage.googleapis.com
+    transport: gemini_native
+    timeout: 600
+- name: zimage_turbo
+  model_type: zimage
+  display_name: Z-Image-Turbo
+  op_strengths:
+  - global_edit
+  - style_transfer
+  - semantic_edit
+  - complex_instruction
+  - free_form_edit
+  image_types:
+  - portrait
+  - landscape
+  - product
+  - artwork
+  - general
+  cost_tier: free
+  quality_tier: fast
+  allow_in_search: true
+  api_config:
+    pipeline_type: zimage_turbo
+    model_id: Tongyi-MAI/Z-Image-Turbo
+    model_hub: huggingface
+    modelscope_cache: env:MODELSCOPE_CACHE
+    device: "auto:editor"
+    num_inference_steps: 9
+    guidance_scale: 0.0
+    strength: 0.65
+    max_image_size: 1024
+- name: zimage_base
+  model_type: zimage
+  display_name: Z-Image
+  op_strengths:
+  - global_edit
+  - style_transfer
+  - semantic_edit
+  - complex_instruction
+  image_types:
+  - portrait
+  - landscape
+  - product
+  - artwork
+  - general
+  cost_tier: free
+  quality_tier: high
+  allow_in_search: false
+  api_config:
+    pipeline_type: zimage_base
+    model_id: Tongyi-MAI/Z-Image
+    model_hub: huggingface
+    modelscope_cache: env:MODELSCOPE_CACHE
+    device: "auto:editor"
+    num_inference_steps: 50
+    guidance_scale: 5.0
+    strength: 0.6
+    max_image_size: 1024
+- name: zimage_inpaint
+  model_type: zimage
+  display_name: Z-Image-Turbo (Inpaint)
+  op_strengths:
+  - local_retouch
+  - object_replace
+  - background_replace
+  - object_remove
+  - semantic_edit
+  - local_edit
+  image_types:
+  - portrait
+  - landscape
+  - product
+  - general
+  cost_tier: free
+  quality_tier: fast
+  allow_in_search: false
+  supports_mask: true
+  supports_inpainting: true
+  api_config:
+    pipeline_type: zimage_inpaint
+    model_id: Tongyi-MAI/Z-Image-Turbo
+    model_hub: huggingface
+    modelscope_cache: env:MODELSCOPE_CACHE
+    device: "auto:editor"
+    num_inference_steps: 9
+    guidance_scale: 0.0
+    strength: 0.75
+    max_image_size: 1024
+- name: gpt_image1
+  model_type: openai_image
+  display_name: GPT-Image-1
+  op_strengths:
+  - semantic_edit
+  - complex_instruction
+  - global_edit
+  - object_add
+  - object_remove
+  - text_edit
+  image_types:
+  - portrait
+  - product
+  - scene
+  - general
+  cost_tier: expensive
+  quality_tier: high
+  allow_in_search: false
+  api_config:
+    model: env:OPENAI_IMAGE_MODEL
+    api_key: env:OPENAI_API_KEY
+    base_url: env:OPENAI_API_BASE
+    use_chat_completions: false
+    timeout: 300
+- name: gpt_image2
+  model_type: openai_image
+  display_name: GPT-Image-2.6 Sunburst
+  op_strengths:
+  - semantic_edit
+  - complex_instruction
+  - global_edit
+  - object_add
+  - object_remove
+  - text_edit
+  - background_change
+  - composition
+  image_types:
+  - portrait
+  - product
+  - scene
+  - general
+  cost_tier: expensive
+  quality_tier: premium
+  allow_in_search: false
+  api_config:
+    model: gpt-image-2.6-sunburst
+    api_key: env:OPENAI_API_KEY
+    base_url: env:OPENAI_API_BASE
+    # chat/completions often does not support gpt-image-* on gateways; use images/edits
+    use_chat_completions: false
+    quality: high
+    timeout: 300
+# --- Via an OpenAI-compatible gateway (OneAPI / NewAPI / company proxy) --------
+# Uses OPENAI_API_BASE + OPENAI_API_KEY. Change `model` to whatever your gateway exposes.
+- name: gateway_nano_banana
+  model_type: gemini
+  display_name: Nano Banana via OpenAI-compatible gateway (chat/completions)
+  op_strengths: [semantic_edit, complex_instruction, global_edit, style_transfer, text_edit, object_remove, object_add, background_change, illumination_change, face_enhance]
+  image_types: [general, portrait, landscape, product]
+  cost_tier: medium
+  quality_tier: high
+  allow_in_search: true
+  api_config:
+    model: gemini-3.1-flash-image-preview
+    api_key: env:OPENAI_API_KEY
+    api_base: env:OPENAI_API_BASE
+    require_base_url: true
+    transport: openai_compat
+    timeout: 300
+- name: gateway_gpt_image2
+  model_type: openai_image
+  display_name: GPT-Image-2 via gateway (images/edits)
+  op_strengths: [semantic_edit, complex_instruction, object_remove, object_add, background_change, text_edit, style_transfer]
+  image_types: [general, portrait, product]
+  cost_tier: expensive
+  quality_tier: premium
+  allow_in_search: false
+  api_config:
+    model: gpt-image-2.6-sunburst
+    api_key: env:OPENAI_API_KEY
+    base_url: env:OPENAI_API_BASE
+    require_base_url: true
+    timeout: 300
+- name: gateway_qwen_image_edit
+  model_type: openai_image
+  display_name: Qwen-Image-Edit-Plus via gateway (images/edits)
+  op_strengths: [semantic_edit, global_edit, illumination_change, color_grade, object_remove, object_replace, text_edit, background_change, local_retouch]
+  image_types: [general, portrait, landscape, product, document]
+  cost_tier: cheap
+  quality_tier: high
+  allow_in_search: true
+  api_config:
+    model: qwen-image-edit-plus-2025-12-15
+    api_key: env:OPENAI_API_KEY
+    base_url: env:OPENAI_API_BASE
+    require_base_url: true
+    timeout: 300
+- name: gateway_flux2
+  model_type: openai_image
+  display_name: FLUX.2 [pro] via gateway (images/edits)
+  op_strengths: [semantic_edit, style_transfer, object_add, background_change]
+  image_types: [general, portrait, landscape, product, artwork]
+  cost_tier: medium
+  quality_tier: high
+  allow_in_search: false
+  api_config:
+    model: flux-2-pro
+    api_key: env:OPENAI_API_KEY
+    base_url: env:OPENAI_API_BASE
+    require_base_url: true
+    timeout: 300
+- name: gateway_seedream
+  model_type: ark_image
+  display_name: Seedream 5.0 via gateway (images/generations + image)
+  op_strengths: [semantic_edit, complex_instruction, global_edit, illumination_change, style_transfer, background_change, face_enhance]
+  image_types: [general, portrait, landscape, product, artwork]
+  cost_tier: medium
+  quality_tier: high
+  allow_in_search: false
+  api_config:
+    model: doubao-seedream-5-0-260128
+    api_key: env:OPENAI_API_KEY
+    base_url: env:OPENAI_API_BASE
+    require_base_url: true
+    size: 2K
+    timeout: 300
+- name: gateway_qwen_image_2
+  model_type: openai_image
+  display_name: Qwen-Image-2.0 via gateway (images/edits)
+  op_strengths: [global_edit, illumination_change, color_grade, semantic_edit, object_remove, background_change]
+  image_types: [general, portrait, landscape, product]
+  cost_tier: cheap
+  quality_tier: high
+  allow_in_search: true
+  api_config: {model: qwen-image-2.0, api_key: env:OPENAI_API_KEY, base_url: env:OPENAI_API_BASE, require_base_url: true, timeout: 300}
+- name: gateway_qwen_image_2_pro
+  model_type: openai_image
+  display_name: Qwen-Image-2.0-Pro via gateway (images/edits)
+  op_strengths: [global_edit, illumination_change, color_grade, local_retouch, semantic_edit, object_remove, text_edit]
+  image_types: [general, portrait, landscape, product, document]
+  cost_tier: medium
+  quality_tier: premium
+  allow_in_search: false
+  api_config: {model: qwen-image-2.0-pro, api_key: env:OPENAI_API_KEY, base_url: env:OPENAI_API_BASE, require_base_url: true, timeout: 300}
+- name: gateway_flux2_max
+  model_type: openai_image
+  display_name: FLUX.2 [max] via gateway (images/edits)
+  op_strengths: [global_edit, illumination_change, semantic_edit, style_transfer, background_change]
+  image_types: [general, portrait, landscape, product, artwork]
+  cost_tier: expensive
+  quality_tier: premium
+  allow_in_search: false
+  api_config: {model: flux-2-max, api_key: env:OPENAI_API_KEY, base_url: env:OPENAI_API_BASE, require_base_url: true, timeout: 300}
+- name: gateway_nano_banana_pro
+  model_type: gemini
+  display_name: Nano Banana Pro via gateway (chat/completions)
+  op_strengths: [semantic_edit, complex_instruction, text_edit, object_remove, object_add, background_change, face_enhance]
+  image_types: [general, portrait, landscape, product]
+  cost_tier: expensive
+  quality_tier: premium
+  allow_in_search: false
+  api_config: {model: gemini-3-pro-image-preview, api_key: env:OPENAI_API_KEY, api_base: env:OPENAI_API_BASE, require_base_url: true, transport: openai_compat, timeout: 300}
+- name: fal_qwen_image_edit_2511
+  model_type: fal
+  display_name: Qwen-Image-Edit-2511 (fal.ai)
+  op_strengths: [semantic_edit, complex_instruction, object_remove, object_add, object_replace, text_edit, background_change, illumination_change, face_enhance]
+  image_types: [general, portrait, landscape, product, document]
+  cost_tier: cheap
+  quality_tier: high
+  allow_in_search: true
+  api_config: {model_id: fal-ai/qwen-image-edit-2511, image_field: image_urls, api_key: env:FAL_KEY, base_url: env:FAL_BASE_URL, timeout: 300}
+- name: fal_flux2_edit
+  model_type: fal
+  display_name: FLUX.2 edit (fal.ai)
+  op_strengths: [global_edit, semantic_edit, style_transfer, illumination_change, background_change]
+  image_types: [general, portrait, landscape, product, artwork]
+  cost_tier: medium
+  quality_tier: high
+  allow_in_search: true
+  api_config: {model_id: fal-ai/flux-2/edit, image_field: image_urls, api_key: env:FAL_KEY, base_url: env:FAL_BASE_URL, timeout: 300}
+- name: fal_seedream_4_5
+  model_type: fal
+  display_name: Seedream 4.5 edit (fal.ai)
+  op_strengths: [semantic_edit, complex_instruction, global_edit, illumination_change, style_transfer, background_change, face_enhance]
+  image_types: [general, portrait, landscape, product, artwork]
+  cost_tier: medium
+  quality_tier: premium
+  allow_in_search: false
+  api_config: {model_id: fal-ai/bytedance/seedream/v4.5/edit, image_field: image_urls, api_key: env:FAL_KEY, base_url: env:FAL_BASE_URL, timeout: 300}
+- name: fal_nano_banana_pro
+  model_type: fal
+  display_name: Nano Banana Pro edit (fal.ai)
+  op_strengths: [semantic_edit, complex_instruction, text_edit, object_remove, object_add, background_change]
+  image_types: [general, portrait, landscape, product]
+  cost_tier: expensive
+  quality_tier: premium
+  allow_in_search: false
+  api_config: {model_id: fal-ai/nano-banana-pro/edit, image_field: image_urls, api_key: env:FAL_KEY, base_url: env:FAL_BASE_URL, timeout: 300}
+- name: flux2_klein_9b
+  model_type: local_diffusion
+  display_name: FLUX.2 [klein] 9B (local, gated)
+  op_strengths: [global_edit, style_transfer, semantic_edit, complex_instruction, illumination_change, free_form_edit]
+  image_types: [portrait, landscape, product, artwork, general]
+  cost_tier: free
+  quality_tier: high
+  allow_in_search: false
+  api_config:
+    pipeline_type: flux2_klein
+    model_id: black-forest-labs/FLUX.2-klein-9B
+    model_hub: huggingface
+    device: "auto:editor"
+    guidance_scale: 1.0
+    num_inference_steps: 4
+    max_image_size: 1024
+# --- Hosted editing APIs: only an API key is needed (no GPU) -------------------
+- name: flux_kontext_api
+  model_type: flux_api
+  display_name: FLUX.1 Kontext [pro] (Black Forest Labs API)
+  op_strengths: [semantic_edit, global_edit, style_transfer, local_retouch, object_remove, object_add, background_change, text_edit]
+  image_types: [portrait, landscape, product, artwork, general]
+  cost_tier: medium
+  quality_tier: high
+  allow_in_search: true
+  api_config:
+    model: flux-kontext-pro
+    api_key: env:BFL_API_KEY
+    timeout: 300
+- name: fal_flux_kontext
+  model_type: fal
+  display_name: FLUX.1 Kontext [pro] (fal.ai)
+  op_strengths: [semantic_edit, global_edit, style_transfer, local_retouch, object_remove, object_add, background_change, text_edit]
+  image_types: [portrait, landscape, product, artwork, general]
+  cost_tier: medium
+  quality_tier: high
+  allow_in_search: true
+  api_config:
+    model_id: fal-ai/flux-pro/kontext
+    api_key: env:FAL_KEY
+    base_url: env:FAL_BASE_URL   # default https://fal.run
+    timeout: 300
+- name: fal_qwen_image_edit
+  model_type: fal
+  display_name: Qwen-Image-Edit (fal.ai)
+  op_strengths: [semantic_edit, complex_instruction, object_remove, object_add, object_replace, text_edit, background_change, style_transfer]
+  image_types: [portrait, landscape, product, document, general]
+  cost_tier: cheap
+  quality_tier: high
+  allow_in_search: true
+  api_config:
+    model_id: fal-ai/qwen-image-edit
+    api_key: env:FAL_KEY
+    base_url: env:FAL_BASE_URL   # default https://fal.run
+    timeout: 300
+- name: fal_seedream
+  model_type: fal
+  display_name: Seedream 4.0 Edit (fal.ai)
+  op_strengths: [semantic_edit, complex_instruction, global_edit, style_transfer, background_change, face_enhance, illumination_change]
+  image_types: [portrait, landscape, product, artwork, general]
+  cost_tier: medium
+  quality_tier: high
+  allow_in_search: true
+  api_config:
+    model_id: fal-ai/bytedance/seedream/v4/edit
+    api_key: env:FAL_KEY
+    base_url: env:FAL_BASE_URL   # default https://fal.run
+    timeout: 300
+- name: qwen_image_edit_api
+  model_type: dashscope_image
+  display_name: Qwen-Image-Edit (Alibaba DashScope)
+  op_strengths: [semantic_edit, complex_instruction, object_remove, object_add, object_replace, text_edit, background_change, style_transfer]
+  image_types: [portrait, landscape, product, document, general]
+  cost_tier: cheap
+  quality_tier: high
+  allow_in_search: true
+  api_config:
+    model: qwen-image-edit
+    api_key: env:DASHSCOPE_API_KEY
+    base_url: env:DASHSCOPE_IMAGE_BASE_URL   # overrides region
+    region: cn        # use "intl" for dashscope-intl.aliyuncs.com
+    timeout: 300
+- name: seedream
+  model_type: ark_image
+  display_name: Seedream 4.0 (Volcengine Ark / BytePlus)
+  op_strengths: [semantic_edit, complex_instruction, global_edit, style_transfer, background_change, face_enhance, illumination_change]
+  image_types: [portrait, landscape, product, artwork, general]
+  cost_tier: medium
+  quality_tier: high
+  allow_in_search: true
+  api_config:
+    model: env:ARK_SEEDREAM_MODEL     # default doubao-seedream-4-0-250828
+    api_key: env:ARK_API_KEY
+    base_url: env:ARK_BASE_URL        # default China endpoint; BytePlus: https://ark.ap-southeast.bytepluses.com/api/v3
+    size: 2K
+    timeout: 300
+- name: cv2
+  model_type: cv2
+  display_name: CV2 (brightness/contrast/color/denoise)
+  op_strengths:
+  - brightness
+  - contrast
+  - color_grade
+  - sharpness
+  - crop
+  - rotate
+  - denoise
+  image_types:
+  - portrait
+  - landscape
+  - product
+  - general
+  cost_tier: free
+  quality_tier: fast
+  allow_in_search: true
+  api_config: {}
+- name: geom_crop
+  model_type: geom_crop
+  display_name: GeometricCrop (PIL)
+  # Real geometric crop/reframe (not generative repaint)
+  op_strengths:
+  - crop
+  - composition
+  - layout_adjust
+  image_types:
+  - general
+  - portrait
+  - landscape
+  - product
+  cost_tier: free
+  quality_tier: fast
+  allow_in_search: true
+  is_generative: false
+  api_config:
+    keep_ratio: 0.88
+- name: icedit
+  model_type: local_icedit
+  display_name: ICEdit (local)
+  op_strengths:
+  - local_retouch
+  - semantic_edit
+  - object_replace
+  - composition
+  - layout_adjust
+  image_types:
+  - general
+  cost_tier: free
+  quality_tier: standard
+  allow_in_search: false
+  supports_mask: true
+  supports_inpainting: true
+  api_config: {}
+- name: layered
+  model_type: layered
+  display_name: Layered Editor
+  op_strengths:
+  - sky_replace
+  - face_enhance
+  - local_retouch
+  - background_replace
+  - object_replace
+  - local_edit
+  image_types:
+  - portrait
+  - landscape
+  - general
+  cost_tier: cheap
+  quality_tier: standard
+  allow_in_search: false
+  supports_mask: true
+  supports_inpainting: true
+  api_config: {}
+- name: bagel
+  model_type: bagel
+  display_name: BAGEL-7B-MoT (NF4)
+  op_strengths:
+  - multiview
+  - free_form_edit
+  - semantic_edit
+  - complex_instruction
+  - global_edit
+  image_types:
+  - portrait
+  - landscape
+  - product
+  - artwork
+  - general
+  cost_tier: free
+  quality_tier: high
+  allow_in_search: false
+  api_config: {}
+- name: qwen_image_edit
+  model_type: qwen_image_edit
+  display_name: Qwen-Image-Edit-2509
+  op_strengths:
+  - semantic_edit
+  - text_edit
+  - local_retouch
+  - complex_instruction
+  - global_edit
+  - object_replace
+  image_types:
+  - portrait
+  - landscape
+  - product
+  - artwork
+  - general
+  cost_tier: free
+  quality_tier: high
+  allow_in_search: false
+  api_config:
+    model_id: Qwen/Qwen-Image-Edit-2509
+    model_hub: huggingface
+    modelscope_cache: env:MODELSCOPE_CACHE
+    device: "auto:editor"
+    true_cfg_scale: 4.0
+    negative_prompt: " "
+    num_inference_steps: 40
+    max_image_size: 1024
+    cpu_offload: auto
+    min_vram_gb: 22.0
+- name: qwen_image_edit_2511
+  model_type: qwen_image_edit
+  display_name: Qwen-Image-Edit-2511
+  op_strengths:
+  - semantic_edit
+  - text_edit
+  - local_retouch
+  - complex_instruction
+  - global_edit
+  - object_replace
+  image_types:
+  - portrait
+  - landscape
+  - product
+  - artwork
+  - general
+  cost_tier: free
+  quality_tier: high
+  allow_in_search: false
+  api_config:
+    model_id: Qwen/Qwen-Image-Edit-2511
+    model_hub: huggingface
+    modelscope_cache: env:MODELSCOPE_CACHE
+    device: "auto:editor"
+    true_cfg_scale: 4.0
+    negative_prompt: " "
+    num_inference_steps: 40
+    max_image_size: 1024
+    cpu_offload: auto
+    min_vram_gb: 22.0
+- name: longcat
+  model_type: longcat_image_edit
+  display_name: LongCat-Image-Edit
+  op_strengths:
+  - semantic_edit
+  - local_retouch
+  - text_edit
+  - complex_instruction
+  - global_edit
+  - object_replace
+  image_types:
+  - portrait
+  - landscape
+  - product
+  - artwork
+  - general
+  cost_tier: free
+  quality_tier: high
+  allow_in_search: false
+  api_config:
+    model_id: meituan-longcat/LongCat-Image-Edit
+    model_hub: huggingface
+    modelscope_cache: env:MODELSCOPE_CACHE
+    device: "auto:editor"
+    guidance_scale: 4.5
+    negative_prompt: ""
+    num_inference_steps: 50
+    max_image_size: 1024
+    cpu_offload: auto
+    min_vram_gb: 18.0
+- name: step1x
+  model_type: local_step1x
+  display_name: Step1X-Edit (local)
+  op_strengths:
+  - semantic_edit
+  - complex_instruction
+  - local_retouch
+  - text_edit
+  - global_edit
+  - free_form_edit
+  image_types:
+  - portrait
+  - landscape
+  - product
+  - artwork
+  - general
+  cost_tier: free
+  quality_tier: high
+  allow_in_search: false
+  api_config:
+    model_id: stepfun-ai/Step1X-Edit-v1p1-diffusers
+    model_hub: huggingface
+    modelscope_cache: env:MODELSCOPE_CACHE
+    device: "auto:editor"
+    true_cfg_scale: 6.0
+    num_inference_steps: 28
+    max_image_size: 1024
+    cpu_offload: auto
+    min_vram_gb: 22.0
+
+# -----------------------------------------------------------------------------
+# Editor-specific runtime settings
+# -----------------------------------------------------------------------------
+cv2_editor: {}
+
+# Step1X: local diffusers by default; transport=http uses the legacy HTTP adapter (needs a custom_http profile)
+step1x_editor:
+  transport: local
+  model_id: "stepfun-ai/Step1X-Edit-v1p1-diffusers"
+  model_hub: huggingface
+  modelscope_cache: env:MODELSCOPE_CACHE
+  device: "auto:editor"
+  true_cfg_scale: 6.0
+  num_inference_steps: 28
+  max_image_size: 1024
+  cpu_offload: auto
+  min_vram_gb: 22.0
+  # server_info_path: /path/to/step1x_server_info.json  # optional legacy HTTP mode only
+
+# Qwen-Image-Edit (local)
+qwen_image_edit_editor:
+  model_id: "Qwen/Qwen-Image-Edit-2509"
+  model_hub: huggingface
+  modelscope_cache: env:MODELSCOPE_CACHE
+  device: "auto:editor"
+  true_cfg_scale: 4.0
+  negative_prompt: " "
+  num_inference_steps: 40
+  max_image_size: 1024
+  cpu_offload: auto
+  min_vram_gb: 22.0
+
+qwen_image_edit_2511_editor:
+  model_id: "Qwen/Qwen-Image-Edit-2511"
+  model_hub: huggingface
+  modelscope_cache: env:MODELSCOPE_CACHE
+  device: "auto:editor"
+  true_cfg_scale: 4.0
+  negative_prompt: " "
+  num_inference_steps: 40
+  max_image_size: 1024
+  cpu_offload: auto
+  min_vram_gb: 22.0
+
+# LongCat-Image-Edit (mainline diffusers>=0.38, same env as FLUX/Qwen)
+longcat_editor:
+  model_id: "meituan-longcat/LongCat-Image-Edit"
+  model_hub: huggingface
+  modelscope_cache: env:MODELSCOPE_CACHE
+  device: "auto:editor"
+  guidance_scale: 4.5
+  negative_prompt: ""
+  num_inference_steps: 50
+  max_image_size: 1024
+  cpu_offload: auto
+  min_vram_gb: 18.0
+
+# ICEdit: transport=local (default) runs in-process (no HTTP); transport=http uses server_info + ICEditImageEditor
+icedit_editor:
+  transport: local   # local | http — local ignores server_info and makes no URL requests
+  auto_bootstrap: true   # http: on failure, try git clone + write server_info; local: the adapter prepares the repo
+  icedit_prefetch_weights: true   # local: prefetch Flux Fill + MoE LoRA from HuggingFace (log tag [ICEdit])
+  icedit_clone_source: auto   # auto | hf | git — auto tries the HF Space code first, then git
+  icedit_hf_code_repo: "RiverZ/ICEdit"   # HuggingFace Space (inference code); weights in *_path below
+  # server_info_path: ...  # only for transport=http (self-hosted service JSON with base_url); ignored in local mode
+  clone_dir: third_party/ICEdit
+  clone_url: "https://github.com/River-Zhang/ICEdit.git"   # used when icedit_clone_source=git
+  default_local_base: "http://127.0.0.1:23450"   # only for transport=http when writing back server_info
+  icedit_flux_path: "black-forest-labs/flux.1-fill-dev"   # HuggingFace model
+  icedit_lora_path: "sanaka87/ICEdit-MoE-LoRA"            # HuggingFace model
+  num_steps: 28       # matches the upstream MoE inference script default; can be e.g. 50
+  cfg_guidance: 50.0
+  # GPU is assigned via devices; override with devices.editor / devices.bagel
+  device: "auto:editor"
+  icedit_cpu_offload: true   # MoE LoRA + Flux Fill need offload; gpu_id follows the device index
+
+# BAGEL-7B-MoT: in-process InterleaveInferencer (needs the official repo clone + HF weights)
+# VRAM reference (official README + community reports):
+#   - single 4090 (24GB): mode: 2 (NF4 4-bit), peak ~22GB, mostly on GPU
+#   - dual 4090: mode: 1 (BF16) + max_memory_per_gpu: "22GiB", model sharded across both
+#   - single A100 40GB+: mode: 1 is enough
+bagel_editor:
+  bagel_repo: third_party/BAGEL   # or env var BAGEL_REPO
+  auto_bootstrap: true            # git clone the official code if the repo is missing
+  model_id: "ByteDance-Seed/BAGEL-7B-MoT"
+  model_hub: huggingface
+  mode: 2                         # 1=BF16 (32GB+/multi-GPU)  2=NF4 (single 4090)  3=INT8
+  device: "auto:bagel"            # exclusive GPU when multiple are available; shared with editor on a single GPU
+  max_memory_per_gpu: "22GiB"
+  gpu_only: true
+  num_timesteps: 28               # 50 for final runs; fewer steps is faster
+  cfg_text_scale: 4.0
+  cfg_img_scale: 2.0
+  cfg_interval: [0.0, 1.0]
+  timestep_shift: 3.0
+  cfg_renorm_min: 0.0
+  cfg_renorm_type: text_channel
+  offload_folder: offload         # accelerate buffer temp dir (not weight CPU offload)
+
+# Lumina-DiMOO (self-hosted HTTP inference service; ignore if lumina is not enabled)
+lumina_editor: {}
+#   server_info_path: config/remote_services/lumina.json  # {"base_url": "http://..."}
+#   num_steps: 64
+#   cfg_guidance: 2.5
+#   height: 512      # optional, default 512
+#   width: 512       # optional, default 512
+
+# Rotation correction (self-hosted HTTP inference service; ignore if rotation is not enabled)
+rotation_editor: {}
+#   server_info_path: config/remote_services/rotation.json
+#   timeout: 600     # optional, default 600 s
+
+gpt4o_editor:
+  api_key: env:OPENAI_API_KEY
+  base_url: env:OPENAI_API_BASE
+  use_chat_completions: false
+  model: env:OPENAI_IMAGE_MODEL
+  size: "auto"
+  timeout: 300
+  max_retries: 1
+
+# Default OpenAI Images.Edit editor (legacy short name gpt_image1 kept for compatibility;
+# defaults to GPT4oImageEditor.DEFAULT_MODEL = gpt-image-2.6-flare unless OPENAI_IMAGE_MODEL is set)
+gpt_image1_editor:
+  api_key: env:OPENAI_API_KEY
+  base_url: env:OPENAI_API_BASE
+  use_chat_completions: false
+  model: env:OPENAI_IMAGE_MODEL
+  size: "auto"
+  timeout: 300
+  max_retries: 1
+
+# High-precision OpenAI Images.Edit profile (defaults to gpt-image-2.6-sunburst)
+gpt_image2_editor:
+  api_key: env:OPENAI_API_KEY
+  base_url: env:OPENAI_API_BASE
+  use_chat_completions: false
+  model: "gpt-image-2.6-sunburst"
+  quality: "high"     # low / medium / high
+  size: "auto"
+  timeout: 300
+  max_retries: 1
+
+# Gemini Flash (banana) — medium speed, suited to the MCTS execution stage
+# transport:
+#   - gemini_native: POST /v1beta/models/{model}:generateContent
+#   - openai_compat: POST /v1/chat/completions
+# All Gemini image editors use the official API (GEMINI_API_KEY). To go through an
+# OpenAI-compatible gateway instead, set transport: openai_compat and api_base: <gateway>/v1.
+gemini_editor:
+  api_key: env:GEMINI_API_KEY
+  api_base: "https://generativelanguage.googleapis.com"
+  model: "gemini-3.1-flash-image"
+  transport: "gemini_native"
+  timeout: 300
+  max_retries: 3
+
+# Nano Banana lite: fastest / cheapest, intended for MCTS simulation
+gemini_nano_editor:
+  api_key: env:GEMINI_API_KEY
+  api_base: "https://generativelanguage.googleapis.com"
+  model: "gemini-3.1-flash-lite-image"
+  transport: "gemini_native"
+  timeout: 120
+  max_retries: 2
+
+gemini_pro_editor:
+  api_key: env:GEMINI_API_KEY
+  api_base: "https://generativelanguage.googleapis.com"
+  model: "gemini-3-pro-image"
+  transport: "gemini_native"
+  timeout: 600
+  max_retries: 3
+
+# Nano Banana (https://ai.google.dev/gemini-api/docs/image-generation)
+nano_banana_editor:
+  api_key: env:GEMINI_API_KEY
+  api_base: "https://generativelanguage.googleapis.com"
+  model: "gemini-3.1-flash-image"
+  transport: "gemini_native"
+  timeout: 180
+  max_retries: 3
+nano_banana_2_editor:
+  api_key: env:GEMINI_API_KEY
+  api_base: "https://generativelanguage.googleapis.com"
+  model: "gemini-3.1-flash-image"
+  transport: "gemini_native"
+  timeout: 300
+  max_retries: 3
+nano_banana_pro_editor:
+  api_key: env:GEMINI_API_KEY
+  api_base: "https://generativelanguage.googleapis.com"
+  model: "gemini-3-pro-image"
+  transport: "gemini_native"
+  timeout: 600
+  max_retries: 3
+
+# Tongyi-MAI Z-Image — local 6B img2img editing (diffusers ZImageImg2ImgPipeline)
+zimage_turbo_editor:
+  pipeline_type: zimage_turbo
+  model_id: "Tongyi-MAI/Z-Image-Turbo"
+  model_hub: huggingface
+  modelscope_cache: env:MODELSCOPE_CACHE
+  device: "auto:editor"
+  num_inference_steps: 9
+  guidance_scale: 0.0
+  strength: 0.65
+  max_image_size: 1024
+zimage_base_editor:
+  pipeline_type: zimage_base
+  model_id: "Tongyi-MAI/Z-Image"
+  model_hub: huggingface
+  modelscope_cache: env:MODELSCOPE_CACHE
+  device: "auto:editor"
+  num_inference_steps: 50
+  guidance_scale: 5.0
+  strength: 0.6
+  max_image_size: 1024
+# Layered editor — edits semantic regions (sky/face/background, etc.) independently
+layered_editor:
+  # exec is delegated to HybridImageEditor via LayeredAdapter.bind_hybrid; base_editor is informational only
+  base_editor: flux2
+  feather_strength: 0.04    # region edge feathering strength (0~0.2)
+  max_layers: 5             # max layers edited per pass
+
+  # Segmentation backend: clipseg | grounded_sam (recommended) | geometric (no model)
+  # clipseg      — zero-shot text-to-mask, ~350MB; sometimes more stable for diffuse regions (sky)
+  # grounded_sam — Grounding DINO + SAM2, more accurate for single objects (faces/objects), ~860MB
+  # geometric    — pure geometric presets, no weights
+  segmentation_backend: grounded_sam
+
+  clipseg:
+    model_id: "CIDAS/clipseg-rd64-refined"
+    device: null
+
+  grounded_sam:
+    dino_model_id: "IDEA-Research/grounding-dino-base"
+    sam2_model_id: "facebook/sam2-hiera-small"
+    device: "auto:editor"     # same GPU role as local diffusion, lazy-loaded
+    box_threshold: 0.30
+    text_threshold: 0.25
+
+# Image cropping (self-hosted HTTP inference service; ignore if crop is not enabled)
+crop_editor: {}
+#   server_info_path: config/remote_services/crop.json
+#   api_base: env:CROP_API_BASE  # optional; if unset, only tries local 127.0.0.1
+#   timeout: 600  # optional, default 600 s
+
+# Local FLUX.1-Kontext (legacy name flux; used as routing fallback)
+flux_editor:
+  pipeline_type: flux_kontext
+  model_id: "black-forest-labs/FLUX.1-Kontext-dev"
+  model_hub: huggingface
+  modelscope_cache: env:MODELSCOPE_CACHE
+  device: "auto:editor"
+  guidance_scale: 2.5
+  num_inference_steps: 20
+  max_image_size: 1024
+  prefetch_weights: false
+  # auto (default): load on GPU when VRAM is large enough, else CPU offload (do not hardcode true, it slows large GPUs)
+  cpu_offload: auto
+  sequential_cpu_offload: auto
+  min_vram_gb: 28.0
+
+# Local FLUX.2 [klein] 4B (default main editor; needs diffusers>=0.38)
+flux2_editor:
+  pipeline_type: flux2_klein
+  model_id: "black-forest-labs/FLUX.2-klein-4B"
+  model_hub: huggingface
+  modelscope_cache: env:MODELSCOPE_CACHE
+  device: "auto:editor_b"
+  guidance_scale: 1.0
+  num_inference_steps: 4
+  max_image_size: 1024
+  prefetch_weights: true
+  # cpu_offload: true                # enable when VRAM is tight (~13GB)
